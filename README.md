@@ -6,13 +6,13 @@
 
 <p align="center">
   <strong>框选截图，让小黑猫遮住敏感信息。</strong><br>
-  支持 macOS 和 Windows，离线识别，图片和识别结果都留在本机。
+  支持 macOS 和 Windows，全程离线识别。
 </p>
 
 <p align="center">
   <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64.zip"><strong>Windows 免安装版</strong></a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64.zip"><strong>Win 免安装版</strong></a>
 </p>
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
@@ -25,7 +25,7 @@
 
 分享订单时，可以保留字段名，只遮住收件信息。在这张模拟订单里，姓名和电话已经遮好，再用鼠标框住地址就能导出右图。
 
-| 原始截图 | 补遮地址后导出的 PNG |
+| 原始截图 | 导出效果 |
 | :---: | :---: |
 | ![模拟订单中显示示例用户、全零电话号码和虚构地址](docs/images/order-before.png) | ![收件人、联系电话和收件地址都已被小黑猫遮住，导出图中没有编辑工具栏](docs/images/order-after.png) |
 
@@ -53,10 +53,8 @@
 
 ## 开始使用
 
-| 系统 | 启动方式 | 截图快捷键 |
-| --- | --- | --- |
-| macOS 14 及以上 · Apple Silicon | 解压后打开 `SnapShade.app`，菜单栏会出现小黑猫 | <kbd>Option</kbd> + <kbd>A</kbd> |
-| Windows 10 / 11 · x64 | 运行安装程序，或完整解压后打开 `SnapShade.exe` | <kbd>Alt</kbd> + <kbd>A</kbd> |
+- **macOS 14 及以上（Apple Silicon）**　解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
+- **Windows 10 / 11（x64）**　运行安装程序，或完整解压后打开 `SnapShade.exe`。按 <kbd>Alt</kbd> + <kbd>A</kbd> 截图。
 
 1. **框选**　按快捷键冻结当前屏幕，拖动鼠标选择要分享的区域。框选的同时，SnapShade 在本机识别屏幕内容。
 2. **检查**　等识别完成，逐项核对。漏掉的内容直接拖动补遮，多遮的地方右键删除。
