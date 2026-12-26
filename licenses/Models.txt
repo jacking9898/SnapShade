@@ -1,0 +1,20 @@
+SnapShade
+
+PP-OCRv6 tiny (PaddlePaddle, Apache License 2.0)
+https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx
+https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx
+The character dictionary in dict.txt is extracted from the recognition
+model's inference.yml.
+
+YuNet (Shiqi Yu, MIT License)
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+face_detection_yunet_2023mar.onnx
+
+ONNX Runtime 1.24.4 (Microsoft, MIT License)
+https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.4
+https://github.com/microsoft/onnxruntime/tree/v1.24.4
+
+The standard package ships the original ONNX files. In the reduced macOS
+package, SnapShade converted the three models to optimized ORT graphs for
+the arm64 CPU provider using ONNX Runtime 1.24.4. This includes operator
+fusion and constant folding. No retraining or quantization was applied.

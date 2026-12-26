@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>SnapShade</string>
+    <key>CFBundleIdentifier</key><string>dev.snapshade.app</string>
+    <key>CFBundleName</key><string>SnapShade</string>
+    <key>CFBundleDisplayName</key><string>SnapShade</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleIconFile</key><string>SnapShade.icns</string>
+    <key>CFBundleVersion</key><string>12</string>
+    <key>CFBundleShortVersionString</key><string>0.1.11</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>SnapShade captures the selected screen only when you take a screenshot. Detection and redaction happen on this Mac.</string>
+</dict>
+</plist>

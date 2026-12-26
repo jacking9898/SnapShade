@@ -1,0 +1,24 @@
+1 24 "windows/SnapShade.manifest"
+
+1 VERSIONINFO
+FILEVERSION 0,1,11,0
+PRODUCTVERSION 0,1,11,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "ProductName", "SnapShade"
+      VALUE "FileDescription", "SnapShade"
+      VALUE "FileVersion", "0.1.11"
+      VALUE "ProductVersion", "0.1.11"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
+1 ICON "windows/SnapShade.ico"

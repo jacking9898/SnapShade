@@ -1,0 +1,42 @@
+"menu.tooltip" = "SnapShade · 截图并自动打码";
+"menu.heading" = "SnapShade  ·  本地自动打码";
+"menu.capture" = "截取区域";
+"menu.language" = "语言";
+"language.system" = "跟随系统";
+"menu.login" = "开机自动启动";
+"menu.loginPending" = "开机自动启动（待系统允许）…";
+"menu.loginTooltip" = "登录这台 Mac 后自动在菜单栏启动 SnapShade";
+"menu.permission" = "直接截图权限…";
+"menu.help" = "使用说明";
+"menu.quit" = "退出 SnapShade";
+
+"button.ok" = "知道了";
+"button.cancel" = "取消";
+"button.close" = "关闭";
+
+"login.approvalTitle" = "开机自动启动需要系统允许";
+"login.approvalMessage" = "请在系统设置的「登录项与扩展」中允许 SnapShade 登录时打开。";
+"login.openSettings" = "打开登录项设置";
+"login.enableFailed" = "无法开启自动启动";
+"login.disableFailed" = "无法关闭自动启动";
+"login.checkSettings" = "请在系统设置中检查 SnapShade 的登录项。";
+
+"help.title" = "按 ⌥A 截图并自动打码";
+"help.noShortcutTitle" = "请从菜单栏开始截图";
+"help.intro" = "也可点击菜单栏的小黑猫头像，选择「截取区域」。";
+"help.noShortcutIntro" = "快捷键 ⌥A 不可用。请点击菜单栏的小黑猫头像，选择「截取区域」。";
+"help.instructions" = "如果出现系统选择器，点选要截的屏幕即可。识别仅在本机进行，原图不会上传。\n\n拖动框选或按 ⌘A 选中当前屏幕。拖外框的边或角调整截图大小，拖尺寸标签移动截图范围。\n\n在空白处拖动补遮。拖小黑中间可移动，拖边角可缩放。右键点击小黑删除遮挡，按 ⌘Z 或点撤销可恢复。\n\n自动打码可能遗漏，请检查后再导出。回车复制，⌘S 保存，Esc 取消。";
+"help.start" = "开始截图";
+
+"permission.title" = "直接截图权限";
+"permission.grantedTitle" = "已允许直接截图";
+"permission.grantedMessage" = "按 ⌥A 即可在鼠标所在的屏幕上框选。";
+"permission.message" = "允许 SnapShade 录制屏幕后，按 ⌥A 即可跳过选屏，直接框选。仅在你主动截图时读取一帧。若旧版本已在系统设置中开启，请为当前版本重新确认一次。";
+"permission.keepPicker" = "保留系统选屏";
+"permission.request" = "申请权限";
+"permission.openSettings" = "打开系统设置";
+
+"capture.errorTitle" = "无法截图";
+"capture.missingScreen" = "所选屏幕已断开或无法识别，请重新选择屏幕。";
+"capture.failed" = "系统暂时无法获取所选屏幕，请重试。";
+"capture.pickerFailed" = "无法打开系统屏幕选择器，请稍后重试。";

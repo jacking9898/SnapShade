@@ -1,0 +1,491 @@
+// Hidden-window tests. No screen capture, pasteboard calls or model downloads.
+#import "../Canvas.h"
+#import "../Localization.h"
+#include "SnapShade.hpp"
+#include "Sticker.hpp"
+#include <cassert>
+
+namespace snap {
+void warmup(const std::string &) {}
+Result detect(const uint8_t *pixels, int width, int height, int stride) {
+    assert(width == 1600 && height == 1000 && stride == width * 4);
+    // BGRA origin and channel ordering are part of the detector contract.
+    assert(pixels[2] == 255 && pixels[0] == 0);
+    assert(pixels[999 * stride] == 255 && pixels[999 * stride + 2] == 0);
+    return {{{400, 300, 300, 80}}, 1.0};
+}
+}
+
+@interface ShadeCanvas (Test)
+- (void)finish:(const snap::Result *)result;
+- (void)selectAll:(id)sender;
+- (void)undo:(id)sender;
+- (NSData *)redactedPNG;
+@end
+
+static NSEvent *event(ShadeCanvas *view, NSPoint point, NSEventType type) {
+    return [NSEvent mouseEventWithType:type location:[view convertPoint:point toView:nil]
+        modifierFlags:0 timestamp:0 windowNumber:view.window.windowNumber context:nil
+        eventNumber:0 clickCount:1 pressure:1];
+}
+
+static void drag(ShadeCanvas *view, NSPoint start, NSPoint end) {
+    [view mouseDown:event(view, start, NSEventTypeLeftMouseDown)];
+    [view mouseDragged:event(view, end, NSEventTypeLeftMouseDragged)];
+    [view mouseUp:event(view, end, NSEventTypeLeftMouseUp)];
+}
+
+static void click(ShadeCanvas *view, NSPoint point, bool secondary = false) {
+    if (secondary) {
+        [view rightMouseDown:event(view, point, NSEventTypeRightMouseDown)];
+        [view rightMouseUp:event(view, point, NSEventTypeRightMouseUp)];
+    } else {
+        [view mouseDown:event(view, point, NSEventTypeLeftMouseDown)];
+        [view mouseUp:event(view, point, NSEventTypeLeftMouseUp)];
+    }
+}
+
+// A known 2x sRGB backing avoids display-specific color profiles in this
+// pixel-for-pixel comparison of the actual preview and the exported PNG.
+static NSBitmapImageRep *preview(ShadeCanvas *view) {
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(nullptr, 1600, 1000, 8, 0, space, kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    assert(ctx);
+    CGContextTranslateCTM(ctx, 0, 1000);
+    CGContextScaleCTM(ctx, 2, -2);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+    [view drawRect:view.bounds];
+    [NSGraphicsContext restoreGraphicsState];
+    auto image = CGBitmapContextCreateImage(ctx);
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:image];
+    CGImageRelease(image);
+    CGContextRelease(ctx);
+    return bitmap;
+}
+
+static NSBitmapImageRep *output(ShadeCanvas *canvas, int width = 1100, int height = 600) {
+    NSData *data = [canvas redactedPNG];
+    assert(data);
+    NSBitmapImageRep *r = [NSBitmapImageRep imageRepWithData:data];
+    assert(r.pixelsWide == width && r.pixelsHigh == height);
+    return r;
+}
+
+static uint32_t rgb(NSBitmapImageRep *image, NSInteger x, NSInteger y) {
+    NSUInteger components[4] = {};
+    assert(image.bitsPerSample == 8 && image.samplesPerPixel >= 3 && image.samplesPerPixel <= 4);
+    [image getPixel:components atX:x y:y];
+    assert(!image.hasAlpha || components[3] == 255);
+    return (uint32_t)(components[0] << 16 | components[1] << 8 | components[2]);
+}
+
+// Preview handles may cover the rim. Always check every pixel on export.
+static void checkSticker(NSBitmapImageRep *first, NSBitmapImageRep *second, snap::Rect area, int inset = 0) {
+    auto bounds = snap::stickerBounds(area);
+    int left = area.x - bounds.x, top = area.y - bounds.y;
+    std::vector<uint8_t> reference(bounds.w*bounds.h*4);
+    snap::drawSticker(reference.data(), bounds.w, bounds.h, bounds.w*4, {left, top, area.w, area.h});
+    bool varied = false;
+    uint32_t corner = rgb(first, area.x+inset, area.y+inset);
+    for (int y = inset; y < area.h-inset; ++y) {
+        for (int x = inset; x < area.w-inset; ++x) {
+            uint32_t pixel = rgb(first, area.x+x, area.y+y);
+            if (second) assert(pixel == rgb(second, area.x+x, area.y+y));
+            const uint8_t *bgra = &reference[((top+y)*bounds.w+left+x)*4];
+            assert(bgra[3] == 255);
+            assert(pixel == uint32_t(bgra[0] | bgra[1]<<8 | bgra[2]<<16));
+            varied |= pixel != corner;
+        }
+    }
+    assert(varied);
+}
+
+// The two images must be indistinguishable throughout the sensitive box
+// (checked above), but only partially blended in the extra outer margin.
+static void checkEdges(NSBitmapImageRep *red, NSBitmapImageRep *green, snap::Rect area) {
+    auto bounds = snap::stickerBounds(area);
+    assert(bounds.x < area.x && bounds.y < area.y);
+    assert(bounds.x+bounds.w > area.x+area.w && bounds.y+bounds.h > area.y+area.h);
+    int cx = area.x + area.w/2, cy = area.y + area.h/2;
+    for (auto point : { NSMakePoint(bounds.x-1,cy), NSMakePoint(bounds.x+bounds.w,cy),
+                        NSMakePoint(cx,bounds.y-1), NSMakePoint(cx,bounds.y+bounds.h) }) {
+        assert(rgb(red,point.x,point.y) == 0xff0000);
+        assert(rgb(green,point.x,point.y) == 0x00ff00);
+    }
+    bool blended = false;
+    for (int x = bounds.x; x < area.x; ++x) {
+        auto a = rgb(red, x, cy), b = rgb(green, x, cy);
+        assert(a != 0 && b != 0);
+        if (a != 0xff0000 && b != 0x00ff00 && a != b) blended = true;
+    }
+    assert(blended);
+}
+
+static void checkLiveDrawing(ShadeCanvas *canvas) {
+    [canvas mouseDown:event(canvas, {100, 100}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {280, 250}, NSEventTypeLeftMouseDragged)];
+    checkSticker(preview(canvas), nil, {400, 300, 160, 80}, 12); // partially selected auto mask
+    [canvas mouseDragged:event(canvas, {650, 400}, NSEventTypeLeftMouseDragged)];
+    checkSticker(preview(canvas), nil, {400, 300, 300, 80});
+    [canvas mouseUp:event(canvas, {650, 400}, NSEventTypeLeftMouseUp)];
+
+    // One continuous reverse drag, square to wide to tall, ending outside
+    // the crop. No draft may be copied or saved before the button is up.
+    [canvas mouseDown:event(canvas, {590, 334}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {550, 294}, NSEventTypeLeftMouseDragged)];
+    assert(![canvas redactedPNG]);
+    checkSticker(preview(canvas), nil, {1100, 588, 80, 80});
+    [canvas mouseDragged:event(canvas, {390, 294}, NSEventTypeLeftMouseDragged)];
+    checkSticker(preview(canvas), nil, {780, 588, 400, 80});
+    [canvas mouseDragged:event(canvas, {555, 60}, NSEventTypeLeftMouseDragged)];
+    NSBitmapImageRep *draft = preview(canvas);
+    assert(![canvas redactedPNG]);
+    assert(rgb(draft, 900, 620) == 0x0000ff);
+    checkSticker(draft, nil, {1110, 200, 70, 468}, 12);
+    [canvas mouseUp:event(canvas, {555, 60}, NSEventTypeLeftMouseUp)];
+    checkSticker(preview(canvas), draft, {1110, 200, 70, 468}, 12);
+    checkSticker(output(canvas), nil, {910, 0, 70, 468});
+    [canvas undo:nil];
+    assert(rgb(output(canvas), 940, 400) == 0x0000ff);
+
+    drag(canvas, {490, 315}, {340, 315});
+    auto stroke = output(canvas);
+    assert(rgb(stroke, 550, 430) != 0x0000ff);
+    assert(rgb(stroke, 550, 420) == 0x0000ff);
+    [canvas undo:nil];
+    assert(rgb(output(canvas), 550, 430) == 0x0000ff);
+}
+
+static NSButton *tool(ShadeCanvas *canvas, SEL action) {
+    for (NSButton *button in canvas.subviews)
+        if ([button isKindOfClass:NSButton.class] && button.action == action) return button;
+    assert(false);
+    return nil;
+}
+
+static void checkAutomaticMask(ShadeCanvas *canvas) {
+    const snap::Rect original{200, 100, 300, 80};
+    // An unselected mask can be moved or resized in one drag.
+    drag(canvas, {270, 170}, {280, 175});
+    checkSticker(output(canvas), nil, {220, 110, 300, 80});
+    [canvas undo:nil];
+    drag(canvas, {350, 170}, {365, 170});
+    checkSticker(output(canvas), nil, {200, 100, 330, 80});
+    [canvas undo:nil];
+
+    NSPoint point = {240, 160};
+    click(canvas, point);
+    drag(canvas, point, {242,161});
+    checkSticker(output(canvas), nil, original);
+    click(canvas, point, true);
+    // Inspect the editor too. The old dashed border only existed in the
+    // preview, so checking the exported PNG alone would miss a regression.
+    auto cleared = preview(canvas);
+    for (NSInteger y = 291; y < 389; ++y)
+        for (NSInteger x = 391; x < 709; ++x)
+            assert(rgb(cleared, x, y) == 0xff0000);
+    click(canvas, point);
+    click(canvas, point, true);
+    assert(rgb(output(canvas), 280, 120) == 0xff0000);
+    drag(canvas, point, {300,180});
+    checkSticker(output(canvas), nil, {280,120,120,40});
+    [canvas undo:nil]; // undo the replacement
+    assert(rgb(output(canvas), 280, 120) == 0xff0000);
+    [tool(canvas, @selector(undo:)) performClick:nil]; // restore the original
+    checkSticker(output(canvas), nil, original);
+    assert(!tool(canvas, @selector(undo:)).enabled);
+
+    // Remove only the uppermost mask in an overlap. Undo must restore its
+    // original stacking order so removing it again exposes the same mask.
+    drag(canvas, {375, 140}, {260, 180});
+    NSPoint overlap = {300, 160};
+    click(canvas, overlap, true);
+    checkSticker(output(canvas), nil, original);
+    [canvas undo:nil];
+    checkSticker(output(canvas), nil, {320,80,230,80});
+    click(canvas, overlap, true);
+    checkSticker(output(canvas), nil, original);
+    [canvas undo:nil];
+    [canvas undo:nil];
+    checkSticker(output(canvas), nil, original);
+    assert(!tool(canvas, @selector(undo:)).enabled);
+}
+
+static void checkCrop(ShadeCanvas *canvas) {
+    // Physical pixels are twice the AppKit coordinates. Both masks must
+    // stay anchored to the source image while any edge or corner moves.
+    struct Case { NSPoint start, end; int x, y, w, h; };
+    const Case cases[] = {
+        {{100,215}, {120,215}, 120,100,530,300}, // cropped automatic mask touches this edge
+        {{650,250}, {630,250}, 100,100,530,300},
+        {{375,100}, {375,120}, 100,120,550,280},
+        {{375,400}, {375,380}, 100,100,550,280},
+        {{100,100}, {120,120}, 120,120,530,280},
+        {{650,100}, {630,120}, 100,120,530,280},
+        {{650,400}, {630,380}, 100,100,530,280},
+        {{100,400}, {120,380}, 120,100,530,280},
+        {{155, 81}, {215,121}, 160,140,550,300}, // move using the size badge
+        {{100,215}, { 60,215},  60,100,590,300}, // reveal the previously clipped part
+    };
+    for (auto c : cases) @autoreleasepool {
+        drag(canvas, c.start, c.end);
+        auto image = output(canvas, 2*c.w, 2*c.h);
+        checkSticker(image, nil, {400-2*c.x, 300-2*c.y, 300, 80});
+        checkSticker(image, nil, {1000-2*c.x, 600-2*c.y, 60, 60});
+        if (c.x <= 120) checkSticker(image, nil, {0, 390-2*c.y, 300-2*c.x, 80});
+        [canvas undo:nil];
+        checkSticker(output(canvas), nil, {0, 190, 100, 80});
+    }
+
+    // An outward drag on an already-clipped mask must keep its hidden part.
+    drag(canvas, {108,215}, {80,215});
+    drag(canvas, {100,215}, {60,215});
+    checkSticker(output(canvas, 1180, 600), nil, {0, 190, 180, 80});
+    [canvas undo:nil];
+
+    // The live crop clips the first automatic mask and hides the manual one.
+    [canvas mouseDown:event(canvas, {650, 250}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {320, 250}, NSEventTypeLeftMouseDragged)];
+    assert(![canvas redactedPNG]);
+    checkSticker(preview(canvas), nil, {400, 300, 240, 80}, 12);
+    [canvas mouseUp:event(canvas, {320, 250}, NSEventTypeLeftMouseUp)];
+    checkSticker(output(canvas, 440, 600), nil, {200, 100, 240, 80});
+    drag(canvas, {320, 170}, {650, 170}); // same edge now overlaps the automatic mask
+    checkSticker(output(canvas), nil, {200, 100, 300, 80});
+    checkSticker(output(canvas), nil, {800, 400, 60, 60});
+    [canvas undo:nil];
+    [canvas undo:nil];
+}
+
+static void checkAdjustments(ShadeCanvas *canvas) {
+    NSButton *undo = tool(canvas, @selector(undo:));
+    assert(undo.enabled && !undo.hidden);
+    assert(NSMinY(undo.frame) > 400);
+    click(canvas, {515, 315});
+    checkSticker(output(canvas), nil, {800, 400, 60, 60});
+    [canvas mouseDown:event(canvas, {530, 315}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {590, 315}, NSEventTypeLeftMouseDragged)];
+    assert(![canvas redactedPNG]);
+    assert(rgb(preview(canvas), 1140, 630) != 0x0000ff);
+    [canvas mouseUp:event(canvas, {590, 315}, NSEventTypeLeftMouseUp)];
+    checkSticker(output(canvas), nil, {800, 400, 180, 60});
+    drag(canvas, {545, 315}, {525, 285});
+    checkSticker(output(canvas), nil, {760, 340, 180, 60});
+    drag(canvas, {570, 300}, {740, 440});
+    checkSticker(output(canvas), nil, {760, 340, 340, 260});
+    drag(canvas, {650, 400}, {570, 300}); // Outer corner has priority over the mask.
+    checkSticker(output(canvas, 940, 400), nil, {760, 340, 180, 60});
+    [undo performClick:nil];
+    checkSticker(output(canvas), nil, {760, 340, 340, 260});
+    drag(canvas, {642, 392}, {562, 292}); // The inset mask grip remains usable.
+    checkSticker(output(canvas), nil, {760, 340, 180, 60});
+    [undo performClick:nil];
+    checkSticker(output(canvas), nil, {760, 340, 340, 260});
+    [undo performClick:nil];
+    checkSticker(output(canvas), nil, {760, 340, 180, 60});
+    [undo performClick:nil];
+    checkSticker(output(canvas), nil, {800, 400, 180, 60});
+    [undo performClick:nil];
+    checkSticker(output(canvas), nil, {800, 400, 60, 60});
+    [undo performClick:nil];
+    assert(!undo.enabled);
+    assert(rgb(output(canvas), 840, 440) == 0x0000ff);
+    [canvas selectAll:nil];
+    for (NSButton *button in canvas.subviews) assert(NSContainsRect(canvas.bounds, button.frame));
+    drag(canvas, {0, 0}, {100, 100});
+    checkSticker(output(canvas, 1400, 800), nil, {200, 100, 300, 80});
+}
+
+// Reproduce the size gallery through the editor and the PNG path used for
+// copy/save. The fixture has two physical pixels per AppKit point.
+static void exportPatterns(ShadePanel *panel, CGContextRef bitmap, NSString *path) {
+    CGContextSetRGBFillColor(bitmap, .977, .977, .981, 1);
+    CGContextFillRect(bitmap, CGRectMake(0, 0, 1600, 1000));
+    CGImageRef image = CGBitmapContextCreateImage(bitmap);
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0, 0, 800, 500)];
+    CGImageRelease(image);
+    panel.contentView = canvas;
+    snap::Result empty{};
+    [canvas finish:&empty];
+    // Leave space above the gallery for the crop controls.
+    drag(canvas, {0, 62}, {620, 497});
+    const snap::Rect areas[] = {
+        {40,35,312,312}, {406,35,646,312}, {1104,35,92,792},
+        {40,402,241,145}, {337,402,303,145}, {698,402,352,145},
+        {42,606,1010,129}, {40,801,262,26}, {356,794,348,35},
+        {805,785,51,51}, {938,797,26,26}, {1000,802,15,15}
+    };
+    for (auto r : areas)
+        drag(canvas, {r.x*.5, 62+r.y*.5}, {(r.x+r.w)*.5, 62+(r.y+r.h)*.5});
+    NSData *data = [canvas redactedPNG];
+    NSBitmapImageRep *result = [NSBitmapImageRep imageRepWithData:data];
+    assert(result.pixelsWide == 1240 && result.pixelsHigh == 870);
+    for (auto r : areas) checkSticker(result, nil, r);
+    assert([data writeToFile:path atomically:YES]);
+}
+
+// Optional fixture for reviewing the full editor, including the actual buttons,
+// on a generated form. Never reads a real window, address book or pasteboard.
+static void exportEditor(ShadePanel *panel, CGContextRef bitmap, NSString *path) {
+    CGContextSaveGState(bitmap);
+    CGContextTranslateCTM(bitmap, 0, 1000);
+    CGContextScaleCTM(bitmap, 2, -2);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:bitmap flipped:YES];
+    [[NSColor colorWithSRGBRed:.89 green:.93 blue:.96 alpha:1] setFill];
+    NSRectFill(NSMakeRect(0, 0, 800, 500));
+    [NSColor.whiteColor setFill];
+    NSRectFill(NSMakeRect(94, 76, 612, 294));
+    NSColor *dark = [NSColor colorWithSRGBRed:.10 green:.14 blue:.2 alpha:1];
+    NSColor *gray = [NSColor colorWithWhite:.40 alpha:1];
+    auto text = [](NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *color) {
+        [s drawAtPoint:NSMakePoint(x,y) withAttributes:@{
+            NSFontAttributeName:[NSFont systemFontOfSize:size weight:NSFontWeightMedium],
+            NSForegroundColorAttributeName:color}];
+    };
+    text(@"收件信息", 129, 103, 20, dark);
+    text(@"示例订单", 608, 108, 13, gray);
+    [[NSColor colorWithWhite:.91 alpha:1] setFill];
+    NSRectFill(NSMakeRect(129, 148, 532, 1));
+    text(@"收件人", 130, 178, 15, gray);
+    text(@"示例用户", 256, 178, 16, dark);
+    text(@"联系电话", 130, 237, 15, gray);
+    text(@"000 0000 0000", 256, 237, 16, dark);
+    text(@"收件地址", 130, 296, 15, gray);
+    text(@"示例市 · 测试区", 256, 296, 16, dark);
+    text(@"示例街道 00 号 00 室", 380, 296, 16, dark);
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRestoreGState(bitmap);
+    CGImageRef image = CGBitmapContextCreateImage(bitmap);
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0, 0, 800, 500)];
+    CGImageRelease(image);
+    panel.contentView = canvas;
+    snap::Result result = {{{502, 343, 152, 70}, {502, 461, 264, 70}}, 1.0};
+    [canvas finish:&result];
+    drag(canvas, {94, 76}, {706, 370});
+    drag(canvas, {251, 289}, {563, 326});
+    click(canvas, {311, 248});
+    NSBitmapImageRep *rep = [canvas bitmapImageRepForCachingDisplayInRect:canvas.bounds];
+    [canvas cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
+    NSData *data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert([data writeToFile:[path stringByAppendingString:@"-direct.png"] atomically:YES]);
+}
+
+static void checkLanguage(NSString *locale, ShadeCanvas *canvas) {
+    NSBundle *bundle = NSBundle.mainBundle;
+    NSString *expected = [locale hasPrefix:@"zh-Hant"] ? @"zh-Hant" :
+        [locale hasPrefix:@"zh-Hans"] ? @"zh-Hans" : @"en";
+    assert(bundle.localizations.count == 3);
+    assert([bundle.preferredLocalizations.firstObject isEqual:expected]);
+    for (NSString *table in @[@"Editor", @"Localizable", @"InfoPlist"]) {
+        auto entries = ^NSDictionary *(NSString *lang) {
+            NSString *name = [NSString stringWithFormat:@"%@.lproj/%@.strings", lang, table];
+            NSURL *url = [bundle.resourceURL URLByAppendingPathComponent:name];
+            return [NSDictionary dictionaryWithContentsOfURL:url error:nil];
+        };
+        NSDictionary *reference = entries(@"en"), *translated = entries(expected);
+        assert(reference.count && translated.count == reference.count);
+        for (NSString *key in reference) {
+            NSString *resolved = [table isEqual:@"InfoPlist"] ?
+                [bundle objectForInfoDictionaryKey:key] : ShadeText(key, table);
+            assert([translated[key] length] && [resolved isEqual:translated[key]]);
+        }
+    }
+    NSString *copy = [expected isEqual:@"en"] ? @"Copy" : [expected isEqual:@"zh-Hant"] ? @"複製" : @"复制";
+    assert([tool(canvas, @selector(copy:)).title isEqual:copy]);
+    assert([canvas.accessibilityLabel isEqual:ShadeText(@"canvas.accessibility", @"Editor")]);
+    for (NSButton *button in canvas.subviews)
+        assert(button.toolTip.length && ![button.toolTip hasPrefix:@"tool."]);
+    printf("UI %s → %s (%s)\n", locale.UTF8String, expected.UTF8String, copy.UTF8String);
+}
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyProhibited];
+        PrepareRecognizer();
+        CGSize size = CGSizeMake(1600, 1000);
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef bitmap = CGBitmapContextCreate(nullptr, size.width, size.height, 8, 0, space,
+                                                     kCGImageAlphaNoneSkipLast);
+        CGColorSpaceRelease(space);
+        CGContextSetRGBFillColor(bitmap, 1, 0, 0, 1);
+        CGContextFillRect(bitmap, CGRectMake(0, 500, 1600, 500));
+        CGContextSetRGBFillColor(bitmap, 0, 0, 1, 1);
+        CGContextFillRect(bitmap, CGRectMake(0, 0, 1600, 500));
+        CGImageRef image = CGBitmapContextCreateImage(bitmap);
+        CGContextSetRGBFillColor(bitmap, 0, 1, 0, 1);
+        CGContextFillRect(bitmap, CGRectMake(0, 0, 1600, 1000));
+        CGImageRef alternate = CGBitmapContextCreateImage(bitmap);
+
+        NSRect frame = NSMakeRect(0, 0, 800, 500);
+        ShadePanel *panel = [[ShadePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
+            backing:NSBackingStoreBuffered defer:NO];
+        ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:frame];
+        panel.contentView = canvas;
+        if (argc >= 4 && [@(argv[1]) isEqual:@"--test-language"]) {
+            checkLanguage(@(argv[2]), canvas);
+            exportEditor(panel, bitmap, @(argv[3]));
+            CGImageRelease(image);
+            CGImageRelease(alternate);
+            CGContextRelease(bitmap);
+            FinishRecognizer();
+            return 0;
+        }
+        drag(canvas, {100, 100}, {650, 400});
+        assert(![canvas redactedPNG]);
+        snap::Result result = {{{400, 300, 300, 80}, {120, 390, 180, 80}}, 1.0};
+        [canvas finish:&result];
+        NSBitmapImageRep *rep = output(canvas);
+        ShadeCanvas *other = [[ShadeCanvas alloc] initWithImage:alternate frame:frame];
+        CGImageRelease(alternate);
+        panel.contentView = other;
+        drag(other, {100, 100}, {650, 400});
+        [other finish:&result];
+        NSBitmapImageRep *second = output(other);
+        panel.contentView = canvas;
+        checkSticker(rep, second, {200, 100, 300, 80});
+        checkSticker(rep, second, {0, 190, 100, 80}); // clipped at the left selection edge
+        checkEdges(rep, second, {200, 100, 300, 80});
+        @autoreleasepool { checkAutomaticMask(canvas); }
+        drag(canvas, {500, 300}, {530, 330});
+        checkSticker(output(canvas), nil, {800, 400, 60, 60});
+        @autoreleasepool { checkCrop(canvas); }
+        checkAdjustments(canvas);
+        [canvas finish:nullptr];
+        assert(![canvas redactedPNG]);
+        assert(!tool(canvas, @selector(copy:)).enabled);
+        assert(!tool(canvas, @selector(save:)).enabled);
+
+        ShadeCanvas *live = [[ShadeCanvas alloc] initWithImage:image frame:frame];
+        panel.contentView = live;
+        [live finish:&result];
+        checkLiveDrawing(live);
+        if (argc >= 2) exportPatterns(panel, bitmap, [NSString stringWithUTF8String:argv[1]]);
+        if (argc >= 3) exportEditor(panel, bitmap, [NSString stringWithUTF8String:argv[2]]);
+        CGContextRelease(bitmap);
+
+        NSURL *preview = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"%@.png", NSUUID.UUID.UUIDString]]];
+        assert(RenderPreview(image, preview));
+        // Compare packed screenshot pixels and the padded-row conversion path.
+        for (size_t stride : {size_t(6400), size_t(6464)}) {
+            auto srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            auto bgra = CGBitmapContextCreate(nullptr, 1600, 1000, 8, stride, srgb,
+                kCGBitmapByteOrder32Little | uint32_t(kCGImageAlphaPremultipliedFirst));
+            CGColorSpaceRelease(srgb);
+            assert(bgra);
+            CGContextDrawImage(bgra, CGRectMake(0, 0, 1600, 1000), image);
+            auto sample = CGBitmapContextCreateImage(bgra);
+            CGContextRelease(bgra);
+            assert(sample && RenderPreview(sample, preview));
+            CGImageRelease(sample);
+        }
+        FinishRecognizer();
+        assert(!RenderPreview(image, preview));
+        CGImageRelease(image);
+        assert([NSFileManager.defaultManager removeItemAtURL:preview error:nil]);
+        puts("Canvas tests passed");
+    }
+}

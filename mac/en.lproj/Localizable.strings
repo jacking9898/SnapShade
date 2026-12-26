@@ -1,0 +1,42 @@
+"menu.tooltip" = "SnapShade · Capture and redact screenshots";
+"menu.heading" = "SnapShade  ·  On-device redaction";
+"menu.capture" = "Capture Area";
+"menu.language" = "Language";
+"language.system" = "Follow System";
+"menu.login" = "Open at Login";
+"menu.loginPending" = "Open at Login (Approval Required)…";
+"menu.loginTooltip" = "Start SnapShade in the menu bar when you log in to this Mac";
+"menu.permission" = "Direct Capture Permission…";
+"menu.help" = "How to Use SnapShade";
+"menu.quit" = "Quit SnapShade";
+
+"button.ok" = "OK";
+"button.cancel" = "Cancel";
+"button.close" = "Close";
+
+"login.approvalTitle" = "Allow SnapShade to open at login";
+"login.approvalMessage" = "In System Settings, go to Login Items & Extensions and allow SnapShade to open at login.";
+"login.openSettings" = "Open Login Items";
+"login.enableFailed" = "Couldn’t enable Open at Login";
+"login.disableFailed" = "Couldn’t disable Open at Login";
+"login.checkSettings" = "Check the SnapShade login item in System Settings.";
+
+"help.title" = "Press ⌥A to capture and redact";
+"help.noShortcutTitle" = "Start a capture from the menu bar";
+"help.intro" = "You can also click the cat in the menu bar and choose Capture Area.";
+"help.noShortcutIntro" = "The ⌥A shortcut is unavailable. Click the cat in the menu bar and choose Capture Area.";
+"help.instructions" = "If prompted, choose a screen. SnapShade processes screenshots on this Mac and never uploads them.\n\nDrag to select an area or press ⌘A for the whole screen. Drag an edge or corner to resize the selection, or the size label to move it.\n\nDrag in an empty area to add a mask. Drag a cat to move it or its edges to resize it. Right-click to remove it. Press ⌘Z to undo.\n\nCheck for missed details before sharing. Press Return to copy, ⌘S to save, or Esc to cancel.";
+"help.start" = "Start Capture";
+
+"permission.title" = "Direct capture permission";
+"permission.grantedTitle" = "Direct capture is enabled";
+"permission.grantedMessage" = "Press ⌥A to select an area on the screen under the pointer.";
+"permission.message" = "Allow Screen Recording to skip the screen picker when you press ⌥A. SnapShade captures a single frame only when you request a screenshot. If you granted access to an older version, confirm access for this version in System Settings.";
+"permission.keepPicker" = "Keep Using the Picker";
+"permission.request" = "Request Access";
+"permission.openSettings" = "Open System Settings";
+
+"capture.errorTitle" = "Couldn’t take a screenshot";
+"capture.missingScreen" = "The selected screen is no longer available. Choose a screen again.";
+"capture.failed" = "Couldn’t capture the selected screen. Try again.";
+"capture.pickerFailed" = "Couldn’t open the screen picker. Try again later.";

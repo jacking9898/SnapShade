@@ -1,0 +1,105 @@
+#pragma once
+#include <cstdint>
+
+namespace win::ui {
+// Explicit values are persisted per user. System means the value is absent.
+enum class Language : std::uint32_t { System = 0, Simplified = 1, Traditional = 2, English = 3 };
+inline constexpr Language languageOptions[]{
+    Language::System, Language::Simplified, Language::Traditional, Language::English
+};
+
+constexpr Language storedLanguage(std::uint32_t value) {
+    for (auto option : languageOptions)
+        if (static_cast<std::uint32_t>(option) == value) return option;
+    return Language::System;
+}
+
+// Use the Windows display language, independent of the keyboard and date format.
+// Keep the installer and uninstaller's SelectLanguage mapping in sync.
+constexpr Language languageFor(std::uint16_t id, Language preference = Language::System) {
+    if (preference != Language::System) return preference;
+    switch (id) {
+    case 0x0004: case 0x0804: case 0x1004: case 0x7804: // Hans, China, Singapore, neutral
+        return Language::Simplified;
+    case 0x0404: case 0x0c04: case 0x1404: case 0x7c04: // Taiwan, Hong Kong, Macao, Hant
+        return Language::Traditional;
+    default:
+        return Language::English;
+    }
+}
+
+Language language();
+Language languagePreference();
+bool setLanguagePreference(Language preference);
+struct Text {
+    const wchar_t *english, *simplified, *traditional;
+    constexpr const wchar_t* operator()(Language lang) const {
+        return lang == Language::Simplified ? simplified :
+               lang == Language::Traditional ? traditional : english;
+    }
+    const wchar_t* operator()() const { return (*this)(language()); }
+};
+
+inline constexpr Text trayTip{L"SnapShade · Offline redaction", L"SnapShade · 本地自动打码", L"SnapShade · 本機自動遮罩"};
+inline constexpr Text capture{L"Capture area", L"截取区域", L"擷取範圍"};
+inline constexpr Text help{L"How to use SnapShade", L"使用说明", L"使用說明"};
+inline constexpr Text languageTitle{L"Language", L"语言", L"語言"};
+inline constexpr Text followSystem{L"Follow System", L"跟随系统", L"跟隨系統"};
+inline constexpr Text languageError{
+    L"Couldn't save your language preference.", L"无法保存语言设置。", L"無法儲存語言設定。"};
+constexpr const wchar_t* languageLabel(Language option, Language display) {
+    switch (option) {
+    case Language::Simplified: return L"简体中文";
+    case Language::Traditional: return L"繁體中文";
+    case Language::English: return L"English";
+    default: return followSystem(display);
+    }
+}
+
+inline constexpr Text exit{L"Quit SnapShade", L"退出 SnapShade", L"結束 SnapShade"};
+inline constexpr Text trayTitle{L"Capture from the tray icon", L"请从托盘图标开始截图", L"請從系統匣圖示開始截圖"};
+inline constexpr Text shortcutTitle{L"Press ", L"按 ", L"按 "};
+inline constexpr Text shortcutAction{L" to capture and redact", L"，截图并自动打码", L"，截圖並自動遮罩"};
+inline constexpr Text shortcutBusy{L"The default shortcut is already in use.\n", L"默认快捷键已被占用。\n", L"預設快速鍵已被占用。\n"};
+inline constexpr Text instructions{
+    L"Click the tray icon to capture or right-click it for the menu. Detection runs on your PC and may miss details. Check the image before sharing.\n\n"
+    L"Drag to select an area or press Ctrl + A for the full screen. Drag the edges to resize or the size label to move the selection.\n\n"
+    L"Drag on empty space to add a mask. Drag a cat to move it or its edges to resize. Right-click a cat to remove it. Press Ctrl + Z or click Undo to restore it.\n\n"
+    L"Enter copies, Ctrl + S saves, Tab moves the toolbar, and Esc cancels.",
+    L"左键点击托盘图标也可截图，右键打开菜单。识别仅在本机进行，可能遗漏，请检查后再导出。\n\n"
+    L"拖动框选，Ctrl + A 全屏。拖动外框边角调整范围，拖尺寸标签移动选区。\n\n"
+    L"在选区空白处拖动补遮。拖小黑移动，拖边角缩放。右键点小黑删除遮挡，按 Ctrl + Z 或点击撤销可恢复。\n\n"
+    L"回车复制，Ctrl + S 保存，Tab 移动工具栏，Esc 取消。",
+    L"按一下系統匣圖示也可截圖，按右鍵開啟選單。辨識只在本機進行，可能有遺漏，請確認後再匯出。\n\n"
+    L"拖曳以選取範圍，按 Ctrl + A 選取全螢幕。拖曳外框邊角可調整範圍，拖曳尺寸標籤可移動選取範圍。\n\n"
+    L"在空白處拖曳可新增遮罩。拖曳小黑可移動遮罩，拖曳邊角可調整大小。在小黑上按右鍵可移除遮罩，按 Ctrl + Z 或點選「復原」可還原。\n\n"
+    L"按 Enter 複製，Ctrl + S 儲存，Tab 移動工具列，Esc 取消。"};
+inline constexpr Text start{L"Start capture", L"开始截图", L"開始截圖"};
+inline constexpr Text dismiss{L"Got it", L"知道了", L"知道了"};
+
+inline constexpr Text captureError{L"Couldn't capture this screen.", L"无法截取当前屏幕。", L"無法擷取目前的螢幕。"};
+inline constexpr Text exportError{
+    L"Couldn't export the image. Check the clipboard or save location and try again.",
+    L"无法导出，请检查剪贴板占用或保存路径后重试。",
+    L"無法匯出，請檢查剪貼簿是否被占用或確認儲存位置後再試一次。"};
+inline constexpr Text pngFilter{L"PNG image (*.png)\0*.png\0", L"PNG 图像 (*.png)\0*.png\0", L"PNG 圖片 (*.png)\0*.png\0"};
+inline constexpr Text font{L"Segoe UI", L"Microsoft YaHei UI", L"Microsoft JhengHei UI"};
+inline constexpr Text autoCount{L"Auto ", L"自动 ", L"自動 "};
+inline constexpr Text addedCount{L" · Added ", L" · 手动 ", L" · 手動 "};
+inline constexpr Text scanning{L"Scanning…", L"识别中…", L"辨識中…"};
+inline constexpr Text copyPending{L"Copy after scan…", L"识别后复制…", L"辨識後複製…"};
+inline constexpr Text savePending{L"Save after scan…", L"识别后保存…", L"辨識後儲存…"};
+inline constexpr Text scanError{L"Scan failed", L"识别失败", L"辨識失敗"};
+inline constexpr Text addMask{L"Drag to mask", L"空白处拖动补遮", L"拖曳以新增遮罩"};
+inline constexpr Text resizeMask{L"Drag to resize", L"拖边缩放 · 右键删除", L"拖曳縮放 · 右鍵移除"};
+inline constexpr Text moveMask{L"Right-click to delete", L"拖动小黑 · 右键删除", L"拖曳移動 · 右鍵移除"};
+inline constexpr Text reselect{L"Drag to reselect", L"拖动重新框选", L"拖曳以重新選取"};
+inline constexpr Text resizeCrop{L"Resize selection", L"拖动边框调整范围", L"拖曳外框調整範圍"};
+inline constexpr Text moveCrop{L"Move selection", L"拖动尺寸移动选区", L"拖曳尺寸移動選區"};
+inline constexpr Text buttons[]{
+    {L"Undo", L"撤销", L"復原"}, {L"Reselect", L"重选", L"重選"},
+    {L"Save", L"保存", L"儲存"}, {L"Cancel", L"取消", L"取消"}, {L"Copy", L"复制", L"複製"}};
+inline constexpr Text aim{L"Drag to select  ·  Ctrl + A All  ·  Esc Cancel",
+                          L"拖动框选   ·   Ctrl + A 全屏   ·   Esc 取消",
+                          L"拖曳選取   ·   Ctrl + A 全螢幕   ·   Esc 取消"};
+} // namespace win::ui

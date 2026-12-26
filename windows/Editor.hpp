@@ -1,0 +1,66 @@
+#pragma once
+
+#include "Detector.hpp"
+#include "EditorLayout.hpp"
+#include <algorithm>
+#include <string>
+#include <optional>
+
+namespace win {
+class Editor {
+public:
+    explicit Editor(HWND window) : hwnd(window), detector(window) {}
+    bool active() const { return bool(frame); }
+    bool busy() const { return inDialog; }
+    void start();
+    void stop();
+    void finishDetection();
+    void press(POINT pt);
+    void move(POINT pt);
+    void release(POINT pt);
+    void rightClick(POINT pt);
+    void cancelDrag();
+    void key(WPARAM vk);
+    void paint(HDC target);
+    const wchar_t* cursorName(POINT pt) const;
+
+private:
+    enum class Mode { Aim, Select, Edit, Add, Adjust, Crop };
+    enum class State { Scanning, Ready, Error };
+    enum class Part { Outside, Toolbar, Crop, Blank, Mask };
+    struct Hit {
+        Part part;
+        Edges edges{};
+        size_t index = 0;
+    };
+
+    HWND hwnd;
+    Detector detector;
+    std::shared_ptr<Frame> frame;
+    std::unique_ptr<Surface> dim, canvas;
+    std::vector<Mask> masks;
+    struct Edit { size_t index; std::optional<Mask> previous; RECT previousCrop{}; };
+    std::vector<Edit> undo;
+    size_t editIndex = 0;
+    Edges handle;
+    snap::Rect original{};
+    ToolStrip strip;
+    Mode mode = Mode::Aim;
+    State state = State::Scanning;
+    POINT anchor{}, cursor{};
+    RECT screen{}, selection{};
+    std::optional<Export> pending;
+    bool alternate = false;
+    bool inDialog = false;
+    int dpi = 96;
+    int px(int n) const { return MulDiv(n, dpi, 96); }
+    bool dragging() const { return mode != Mode::Edit && mode != Mode::Aim; }
+    bool enabled(Tool action) const;
+    void undoLast();
+    Hit hit(POINT pt, bool exactMask = false) const;
+    RECT adjusted(POINT pt) const;
+    void change();
+    void exportSelection(Export action);
+    void drawToolbar(HDC dc) const;
+};
+} // namespace win

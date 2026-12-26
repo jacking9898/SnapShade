@@ -1,0 +1,7 @@
+/build/
+/dist/
+/vendor/
+/models/
+/assets/
+.DS_Store
+/.mac-signing-identity

@@ -1,0 +1,496 @@
+#include "Editor.hpp"
+#include "Pixels.hpp"
+#include "UiText.hpp"
+#include <cstdlib>
+
+namespace win {
+namespace {
+constexpr auto accent = RGB(105, 236, 188);
+constexpr auto dark = RGB(20, 26, 35);
+constexpr auto white = RGB(245, 248, 253);
+constexpr auto red = RGB(191, 57, 52);
+
+RECT edges(snap::Rect r) { return {r.x, r.y, r.x+r.w, r.y+r.h}; }
+snap::Rect bounds(RECT r) { return {int(r.left), int(r.top), int(r.right-r.left), int(r.bottom-r.top)}; }
+
+RECT dragged(POINT a, POINT b, RECT bounds) {
+    RECT r{std::min(a.x,b.x), std::min(a.y,b.y), std::max(a.x,b.x)+1, std::max(a.y,b.y)+1};
+    IntersectRect(&r, &r, &bounds);
+    return r;
+}
+
+// Test pointer movement before clipping. A drag past the crop edge can
+// legitimately leave a one-pixel mask.
+RECT manualMask(POINT a, POINT b, RECT bounds, int threshold) {
+    if (std::abs(b.x-a.x) < threshold && std::abs(b.y-a.y) < threshold) return {};
+    return dragged(a, b, bounds);
+}
+
+void roundBox(HDC dc, RECT r, int d, COLORREF color) {
+    auto brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+    auto pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    SetDCBrushColor(dc, color);
+    RoundRect(dc, r.left, r.top, r.right+1, r.bottom+1, d, d);
+    SelectObject(dc, brush);
+    SelectObject(dc, pen);
+}
+
+void label(HDC dc, RECT r, const std::wstring& text, COLORREF color) {
+    SetTextColor(dc, color);
+    DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+void catMark(HDC dc, int x, int y, int side) {
+    auto brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+    auto pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    auto p = [side](int n) { return (side*n + 10)/20; };
+    POINT ears[] = {{x,y}, {x+p(7),y+p(4)}, {x+p(13),y+p(4)}, {x+side,y},
+                    {x+p(18),y+p(12)}, {x+p(2),y+p(12)}};
+    SetDCBrushColor(dc, dark);
+    Polygon(dc, ears, 6);
+    Ellipse(dc, x, y+p(3), x+side, y+side);
+    for (int c : {6,14}) {
+        SetDCBrushColor(dc, white);
+        Ellipse(dc, x+p(c-4), y+p(7), x+p(c+4), y+p(15));
+        SetDCBrushColor(dc, dark);
+        Ellipse(dc, x+p(c-2), y+p(9), x+p(c+2), y+p(13));
+    }
+    SelectObject(dc, brush);
+    SelectObject(dc, pen);
+}
+
+void outline(HDC dc, RECT r, int thickness, COLORREF color) {
+    SetDCBrushColor(dc, color);
+    for (int i=0; i<thickness; ++i) {
+        FrameRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        InflateRect(&r, -1, -1);
+    }
+}
+} // namespace
+
+void Editor::start() {
+    if (active()) return;
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    POINT pt;
+    if (!GetCursorPos(&pt) || !GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY), &info))
+        return;
+    const auto& m = info.rcMonitor;
+    screen = {0, 0, m.right-m.left, m.bottom-m.top};
+    try {
+        frame = freeze(m);
+        detector.submit(frame);
+        dim = std::make_unique<Surface>(screen.right, screen.bottom);
+        canvas = std::make_unique<Surface>(screen.right, screen.bottom);
+        PatBlt(dim->dc, 0, 0, screen.right, screen.bottom, BLACKNESS);
+        AlphaBlend(dim->dc, 0, 0, screen.right, screen.bottom, frame->image.dc, 0, 0,
+                   screen.right, screen.bottom, {AC_SRC_OVER, 0, 115, 0});
+    } catch (...) {
+        stop();
+        MessageBoxW(hwnd, ui::captureError(), L"SnapShade", MB_ICONWARNING);
+        return;
+    }
+    mode = Mode::Aim;
+    state = State::Scanning;
+    selection = {};
+    cursor = {pt.x-m.left, pt.y-m.top};
+    alternate = false;
+    SetWindowPos(hwnd, HWND_TOPMOST, m.left, m.top, screen.right, screen.bottom, SWP_SHOWWINDOW);
+    dpi = int(GetDpiForWindow(hwnd));
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    change();
+}
+
+void Editor::stop() {
+    if (inDialog) return;
+    mode = Mode::Aim;
+    if (GetCapture() == hwnd) ReleaseCapture();
+    ShowWindow(hwnd, SW_HIDE);
+    pending.reset();
+    detector.submit(nullptr);
+    masks.clear();
+    undo.clear();
+    canvas.reset();
+    dim.reset();
+    frame.reset();
+}
+
+void Editor::finishDetection() {
+    auto done = detector.receive();
+    if (!active() || done.frame != frame) return;
+    if (done.ok) {
+        for (auto r : done.boxes) {
+            RECT box{r.x, r.y, r.x+r.w, r.y+r.h};
+            if (IntersectRect(&box, &box, &screen)) masks.push_back({box});
+        }
+    }
+    state = done.ok ? State::Ready : State::Error;
+    auto requested = std::exchange(pending, std::nullopt);
+    change();
+    if (done.ok && requested) exportSelection(*requested);
+}
+
+bool Editor::enabled(Tool action) const {
+    if (action == Tool::Undo) return !undo.empty();
+    if (action == Tool::Save || action == Tool::Copy) return state != State::Error;
+    return action != Tool::None;
+}
+
+void Editor::undoLast() {
+    if (undo.empty()) return;
+    pending.reset();
+    auto edit = undo.back();
+    undo.pop_back();
+    if (!IsRectEmpty(&edit.previousCrop)) {
+        selection = edit.previousCrop;
+        mode = Mode::Edit;
+    } else if (edit.previous) masks[edit.index] = *edit.previous;
+    else masks.erase(masks.begin()+edit.index);
+    change();
+}
+
+Editor::Hit Editor::hit(POINT pt, bool exactMask) const {
+    if (contains(strip.bar, pt.x, pt.y)) return {Part::Toolbar};
+    if (contains(strip.meter, pt.x, pt.y)) return {Part::Crop};
+    // Resolve the crop first when a sticker touches an outside edge.
+    if (!exactMask) {
+        auto sides = handles(bounds(selection), pt.x, pt.y, px(5));
+        if (sides) return {Part::Crop, sides};
+    }
+    if (!PtInRect(&selection, pt)) return {Part::Outside};
+    Hit fallback{Part::Blank};
+    for (size_t i = masks.size(); i-- > 0;) {
+        RECT r;
+        if (!masks[i].enabled || !IntersectRect(&r, &selection, &masks[i].area)) continue;
+        auto grip = gripRect(bounds(r), bounds(selection), px(8));
+        auto sides = handles(grip, pt.x, pt.y, px(5));
+        if (PtInRect(&r, pt)) return {Part::Mask, sides, i};
+        if (!exactMask && sides && fallback.part == Part::Blank) fallback = {Part::Mask, sides, i};
+    }
+    return fallback;
+}
+
+RECT Editor::adjusted(POINT pt) const {
+    int dx = pt.x-anchor.x, dy = pt.y-anchor.y;
+    if (mode == Mode::Crop)
+        return edges(adjustMask(original, bounds(screen), handle.x, handle.y, dx, dy, 3));
+    // A click or a slight hand tremor must not uncover the mask.
+    if (std::abs(dx) < px(3) && std::abs(dy) < px(3)) return edges(original);
+    return edges(adjustMask(original, bounds(selection), handle.x, handle.y, dx, dy));
+}
+
+void Editor::change() {
+    if (!IsRectEmpty(&selection))
+        strip.place(screen.right, screen.bottom, dpi, bounds(selection), alternate);
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+const wchar_t* Editor::cursorName(POINT pt) const {
+    if (mode == Mode::Aim || mode == Mode::Select || mode == Mode::Add) return IDC_CROSS;
+    Edges sides = handle;
+    if (mode == Mode::Edit) {
+        auto target = hit(pt);
+        if (target.part == Part::Toolbar) return enabled(strip.hit(pt.x, pt.y)) ? IDC_HAND : IDC_ARROW;
+        if (target.part == Part::Blank || target.part == Part::Outside) return IDC_CROSS;
+        sides = target.edges;
+    }
+    if (sides.x && sides.y) return sides.x == sides.y ? IDC_SIZENWSE : IDC_SIZENESW;
+    if (sides.x) return IDC_SIZEWE;
+    if (sides.y) return IDC_SIZENS;
+    return IDC_SIZEALL;
+}
+
+void Editor::rightClick(POINT pt) {
+    if (dragging()) return;
+    if (mode == Mode::Edit) {
+        auto target = hit(pt, true);
+        if (target.part == Part::Mask) {
+            pending.reset();
+            // Keep indices stable for earlier edits. Only Undo can restore it.
+            undo.push_back({target.index, masks[target.index]});
+            masks[target.index].enabled = false;
+            cursor = pt;
+            change();
+            return;
+        }
+        if (target.part == Part::Toolbar || target.part == Part::Crop) return;
+    }
+    stop();
+}
+
+void Editor::press(POINT pt) {
+    if (dragging()) return;
+    auto target = mode == Mode::Edit ? hit(pt) : Hit{Part::Outside};
+    if (target.part == Part::Toolbar) {
+        auto action = strip.hit(pt.x, pt.y);
+        if (!enabled(action)) return;
+        switch (action) {
+        case Tool::Undo: undoLast(); break;
+        case Tool::Reselect: key('R'); break;
+        case Tool::Cancel: stop(); break;
+        case Tool::Copy: exportSelection(Export::Copy); break;
+        case Tool::Save: exportSelection(Export::Save); break;
+        default: break;
+        }
+        return;
+    }
+    if (target.part == Part::Outside) {
+        original = bounds(selection);
+        mode = Mode::Select;
+    } else if (target.part == Part::Crop) {
+        original = bounds(selection);
+        mode = Mode::Crop;
+    } else if (target.part == Part::Mask) {
+        editIndex = target.index;
+        original = bounds(masks[editIndex].area);
+        mode = Mode::Adjust;
+    } else mode = Mode::Add;
+    handle = target.edges;
+    pending.reset();
+    anchor = cursor = pt;
+    SetCapture(hwnd);
+    change();
+}
+
+void Editor::move(POINT pt) {
+    if (mode == Mode::Edit) {
+        auto previous = hit(cursor), next = hit(pt);
+        bool refresh = strip.hit(cursor.x,cursor.y) != strip.hit(pt.x,pt.y) ||
+                       previous.part != next.part || previous.index != next.index ||
+                       bool(previous.edges) != bool(next.edges);
+        cursor = pt;
+        if (refresh) change();
+        return;
+    }
+    if (!dragging()) return;
+    cursor = pt;
+    if (mode == Mode::Select) selection = dragged(anchor, cursor, screen);
+    else if (mode == Mode::Crop) selection = adjusted(cursor);
+    change();
+}
+
+void Editor::cancelDrag() {
+    if (!dragging()) return;
+    if (mode == Mode::Crop || mode == Mode::Select) selection = edges(original);
+    mode = IsRectEmpty(&selection) ? Mode::Aim : Mode::Edit;
+    change();
+}
+
+void Editor::release(POINT pt) {
+    if (!dragging()) return;
+    cursor = pt;
+    if (mode == Mode::Select) {
+        selection = dragged(anchor, pt, screen);
+        if (selection.right-selection.left < 3 || selection.bottom-selection.top < 3) {
+            selection = edges(original);
+        }
+    } else if (mode == Mode::Crop) selection = adjusted(pt);
+    if (mode == Mode::Crop || mode == Mode::Select) {
+        auto before = edges(original);
+        if (!IsRectEmpty(&before) && !EqualRect(&selection, &before)) undo.push_back({0, {}, before});
+        mode = IsRectEmpty(&selection) ? Mode::Aim : Mode::Edit;
+    } else if (mode == Mode::Adjust) {
+        RECT box = adjusted(pt), before = edges(original);
+        if (!EqualRect(&box, &before)) {
+            undo.push_back({editIndex, masks[editIndex]});
+            masks[editIndex].area = box;
+        }
+        mode = Mode::Edit;
+    } else {
+        RECT box = manualMask(anchor, pt, selection, px(3));
+        if (!IsRectEmpty(&box)) {
+            undo.push_back({masks.size(), std::nullopt});
+            masks.push_back({box, true, true});
+        }
+        mode = Mode::Edit;
+    }
+    ReleaseCapture();
+    change();
+}
+
+void Editor::key(WPARAM vk) {
+    bool ctrl = GetKeyState(VK_CONTROL) < 0;
+    if (vk == VK_ESCAPE) { stop(); return; }
+    if (dragging()) return;
+    if (ctrl && (vk == 'A' || vk == 'Z')) pending.reset();
+    if (ctrl && vk == 'Z') {
+        undoLast();
+    } else if (vk == 'R') {
+        pending.reset();
+        mode = Mode::Aim;
+        if (!IsRectEmpty(&selection)) undo.push_back({0, {}, selection});
+        selection = {};
+        change();
+    } else if (ctrl && vk == 'A') {
+        if (!IsRectEmpty(&selection) && !EqualRect(&selection, &screen))
+            undo.push_back({0, {}, selection});
+        mode = Mode::Edit;
+        selection = screen;
+        change();
+    } else if (mode == Mode::Edit) {
+        if (vk == VK_TAB) { alternate = !alternate; change(); }
+        if (vk == VK_RETURN || (ctrl && vk == 'C')) exportSelection(Export::Copy);
+        if (ctrl && vk == 'S') exportSelection(Export::Save);
+    }
+}
+
+void Editor::exportSelection(Export action) {
+    if (state == State::Error || inDialog || mode != Mode::Edit) return;
+    if (state == State::Scanning) {
+        pending = action;
+        change();
+        return;
+    }
+    inDialog = true;
+    Outcome result = Outcome::Failed;
+    try {
+        result = exportRegion(hwnd, action, frame->image, selection, masks);
+    } catch (...) {}
+    if (result == Outcome::Failed)
+        MessageBoxW(hwnd, ui::exportError(), L"SnapShade", MB_ICONWARNING);
+    inDialog = false;
+    if (result == Outcome::Done) stop();
+}
+
+void Editor::drawToolbar(HDC dc) const {
+    auto sp = [&](int n) { return strip.px(n); };
+    auto bar = edges(strip.bar), rim = bar;
+    InflateRect(&rim, 1, 1);
+    roundBox(dc, rim, sp(20), RGB(205, 214, 216));
+    roundBox(dc, bar, sp(18), RGB(255, 255, 255));
+    RECT line{bar.left+sp(280), bar.top+sp(13), bar.left+sp(280)+1, bar.bottom-sp(13)};
+    SetDCBrushColor(dc, RGB(221, 227, 229));
+    FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+
+    int automatic = 0, manual = 0;
+    RECT visible;
+    for (const auto& mask : masks) {
+        if (!mask.enabled || !IntersectRect(&visible, &mask.area, &selection)) continue;
+        if (mask.manual) ++manual;
+        else ++automatic;
+    }
+    std::wstring status = ui::autoCount() + std::to_wstring(automatic) + ui::addedCount() + std::to_wstring(manual);
+    if (state == State::Scanning)
+        status = !pending ? ui::scanning() : *pending == Export::Copy ? ui::copyPending() : ui::savePending();
+    else if (state == State::Error) status = ui::scanError();
+    catMark(dc, bar.left+sp(10), bar.top+sp(13), sp(18));
+    label(dc, edges(strip.status), status, state == State::Error ? red : RGB(82, 98, 106));
+
+    auto target = hit(cursor);
+    const wchar_t* hint = ui::addMask();
+    if (target.part == Part::Mask)
+        hint = target.edges ? ui::resizeMask() : ui::moveMask();
+    else if (target.part == Part::Outside) hint = ui::reselect();
+    else if (target.part == Part::Crop) hint = target.edges ? ui::resizeCrop() : ui::moveCrop();
+    label(dc, edges(strip.hint), hint, RGB(0, 115, 72));
+    static_assert(ARRAYSIZE(ui::buttons) == static_cast<size_t>(Tool::None));
+    const auto hovered = strip.hit(cursor.x, cursor.y);
+    for (size_t i = 0; i < strip.buttons.size(); ++i) {
+        auto button = static_cast<Tool>(i);
+        auto r = edges(strip.buttons[i]);
+        auto hover = hovered == button && enabled(button);
+        COLORREF text = enabled(button) ? dark : RGB(168, 176, 181);
+        if (button == Tool::Copy) {
+            auto fill = !enabled(button) ? RGB(211, 218, 222) :
+                        hover ? RGB(0, 122, 78) : RGB(0, 139, 87);
+            roundBox(dc, r, sp(12), fill);
+            HPEN pen = CreatePen(PS_SOLID, std::max(1, sp(2)), white);
+            auto old = SelectObject(dc, pen);
+            POINT tick[] = {{r.left+sp(11),r.top+sp(16)}, {r.left+sp(16),r.top+sp(21)},
+                            {r.left+sp(25),r.top+sp(11)}};
+            Polyline(dc, tick, 3);
+            SelectObject(dc, old);
+            DeleteObject(pen);
+            r.left += sp(22);
+            text = white;
+        } else if (hover) roundBox(dc, r, sp(12), RGB(240, 244, 245));
+        label(dc, r, ui::buttons[i](), text);
+    }
+}
+
+void Editor::paint(HDC target) {
+    HDC dc = canvas->dc;
+    BitBlt(dc, 0, 0, screen.right, screen.bottom, dim->dc, 0, 0, SRCCOPY);
+    const auto fontSize = mode == Mode::Edit ? strip.px(13) : px(14);
+    HFONT font = CreateFontW(-fontSize, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             0, 0, CLEARTYPE_QUALITY, 0, ui::font());
+    auto old = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT);
+    auto crop = selection;
+    if (!IsRectEmpty(&crop)) {
+        auto w = crop.right-crop.left, h = crop.bottom-crop.top;
+        BitBlt(dc, crop.left, crop.top, w, h, frame->image.dc, crop.left, crop.top, SRCCOPY);
+        // Complete GDI blits before touching the back buffer. Keep GDI
+        // annotations in a second pass, outside the exported pixels.
+        GdiFlush();
+        int stride = canvas->width*4;
+        auto origin = canvas->pixels + size_t(crop.top)*stride + crop.left*4;
+        StickerTarget stickers{origin, int(w), int(h), stride};
+        auto draw = [&](RECT r) {
+            stickers.draw(r.left-crop.left, r.top-crop.top, r.right-crop.left, r.bottom-crop.top);
+        };
+        for (size_t i = 0; i < masks.size(); ++i) {
+            if (!masks[i].enabled) continue;
+            draw(mode == Mode::Adjust && editIndex == i ? adjusted(cursor) : masks[i].area);
+        }
+        if (mode == Mode::Add) {
+            const RECT manual = manualMask(anchor, cursor, crop, px(3));
+            if (!IsRectEmpty(&manual)) draw(manual);
+        }
+        if (mode == Mode::Edit || mode == Mode::Adjust) {
+            auto hover = mode == Mode::Adjust ? Hit{Part::Mask, handle, editIndex} : hit(cursor);
+            if (hover.part == Part::Mask) {
+                RECT r = mode == Mode::Adjust ? adjusted(cursor) : masks[hover.index].area;
+                IntersectRect(&r, &selection, &r);
+                r = edges(gripRect(bounds(r), bounds(selection), px(8)));
+                outline(dc, r, 1, RGB(0, 151, 97));
+                const int radius = px(3);
+                for (auto x : {r.left, r.right-1}) {
+                    for (auto y : {r.top, r.bottom-1}) {
+                        RECT handle{x-radius, y-radius, x+radius+1, y+radius+1};
+                        roundBox(dc, handle, radius*2, RGB(0, 151, 97));
+                        InflateRect(&handle, -1, -1);
+                        roundBox(dc, handle, radius*2, white);
+                    }
+                }
+            }
+        }
+        auto rim = crop;
+        InflateRect(&rim, px(2), px(2));
+        outline(dc, rim, px(2), accent);
+        if (mode == Mode::Edit || mode == Mode::Crop) {
+            int radius = px(4);
+            for (int i : {0,1,2}) for (int j : {0,1,2}) {
+                if ((i == 1 && j == 1) || (i == 1 && w < px(30)) || (j == 1 && h < px(30))) continue;
+                auto x = crop.left + (w-1)*i/2, y = crop.top + (h-1)*j/2;
+                RECT grip{x-radius,y-radius,x+radius+1,y+radius+1};
+                roundBox(dc, grip, radius, RGB(0, 151, 97));
+                InflateRect(&grip, -1, -1);
+                roundBox(dc, grip, radius, white);
+            }
+        }
+        if (mode == Mode::Select || mode == Mode::Crop || mode == Mode::Edit) {
+            RECT meter = edges(strip.meter);
+            roundBox(dc, meter, strip.px(12), dark);
+            for (int i : {0,1}) for (int j : {0,1,2}) {
+                auto x = meter.left+strip.px(10+5*i), y = meter.top+strip.px(8+5*j);
+                RECT dot{x,y,x+strip.px(2),y+strip.px(2)};
+                roundBox(dc, dot, 2, accent);
+            }
+            meter.left += strip.px(16);
+            label(dc, meter, std::to_wstring(w)+L" × "+std::to_wstring(h), white);
+        }
+    }
+
+    if (mode == Mode::Aim) {
+        int w = px(312), x = (screen.right-w)/2;
+        RECT hint{x,px(18),x+w,px(50)};
+        roundBox(dc, hint, px(16), dark);
+        label(dc, hint, ui::aim(), white);
+    } else if (mode == Mode::Edit) drawToolbar(dc);
+    SelectObject(dc, old);
+    DeleteObject(font);
+    BitBlt(target, 0, 0, screen.right, screen.bottom, dc, 0, 0, SRCCOPY);
+}
+} // namespace win

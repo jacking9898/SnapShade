@@ -1,0 +1,42 @@
+"menu.tooltip" = "SnapShade · 截圖並自動遮蔽敏感資訊";
+"menu.heading" = "SnapShade  ·  在本機自動遮蔽敏感資訊";
+"menu.capture" = "擷取範圍";
+"menu.language" = "語言";
+"language.system" = "跟隨系統";
+"menu.login" = "登入時開啟";
+"menu.loginPending" = "登入時開啟（待系統允許）…";
+"menu.loginTooltip" = "登入這台 Mac 時自動在選單列啟動 SnapShade";
+"menu.permission" = "直接截圖權限…";
+"menu.help" = "使用說明";
+"menu.quit" = "結束 SnapShade";
+
+"button.ok" = "知道了";
+"button.cancel" = "取消";
+"button.close" = "關閉";
+
+"login.approvalTitle" = "登入時開啟需要系統許可";
+"login.approvalMessage" = "請在「系統設定」的「登入項目與延伸功能」中允許 SnapShade 在登入時開啟。";
+"login.openSettings" = "開啟登入項目設定";
+"login.enableFailed" = "無法啟用「登入時開啟」";
+"login.disableFailed" = "無法停用「登入時開啟」";
+"login.checkSettings" = "請在「系統設定」中檢查 SnapShade 的登入項目。";
+
+"help.title" = "按 ⌥A 截圖並自動遮蔽敏感資訊";
+"help.noShortcutTitle" = "請從選單列開始截圖";
+"help.intro" = "也可以按一下選單列的小黑貓頭像，選擇「擷取範圍」。";
+"help.noShortcutIntro" = "無法使用快速鍵 ⌥A。請按一下選單列的小黑貓頭像，選擇「擷取範圍」。";
+"help.instructions" = "如果系統提示你選擇螢幕，請選取要擷取的螢幕。SnapShade 只在本機辨識，不會上傳原圖。\n\n拖移以框選範圍，或按 ⌘A 選取整個螢幕。拖移外框的邊或角可調整大小，拖移尺寸標籤可移動截圖範圍。\n\n在空白處拖移可新增遮蔽。拖移小黑可移動位置，拖移邊角可縮放。按右鍵刪除遮蔽，按 ⌘Z 可復原。\n\n自動遮蔽可能遺漏資訊，分享前請再次確認。按 Return 複製，⌘S 儲存，Esc 取消。";
+"help.start" = "開始截圖";
+
+"permission.title" = "直接截圖權限";
+"permission.grantedTitle" = "已允許直接截圖";
+"permission.grantedMessage" = "按 ⌥A 即可在游標所在的螢幕上框選。";
+"permission.message" = "允許 SnapShade 錄製螢幕後，按 ⌥A 即可直接框選，無須先選擇螢幕。只有在你主動截圖時才會擷取單一畫面。若已允許舊版使用此權限，請在「系統設定」中再次確認目前版本的權限。";
+"permission.keepPicker" = "繼續使用系統選擇器";
+"permission.request" = "要求權限";
+"permission.openSettings" = "開啟系統設定";
+
+"capture.errorTitle" = "無法截圖";
+"capture.missingScreen" = "所選的螢幕已中斷連接或無法辨識，請重新選擇螢幕。";
+"capture.failed" = "系統暫時無法擷取所選螢幕的畫面，請再試一次。";
+"capture.pickerFailed" = "無法開啟螢幕選擇器，請稍後再試。";
