@@ -1,194 +1,136 @@
-# SnapShade
+<p align="center">
+  <img src="docs/images/snapshade.png" width="92" alt="SnapShade 的薄荷绿小黑猫图标">
+</p>
 
-SnapShade 是一款适用于 macOS 和 Windows 的离线截图打码工具。框选截图时，应用在本机识别手机号、证件信息、人脸和二维码等内容，用小黑猫遮挡。你可以拖动调整遮挡，检查后再复制或保存。
+<h1 align="center">SnapShade</h1>
 
-## 下载 [v0.1.11](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.11)
+<p align="center">
+  <strong>框选截图，让小黑猫遮住敏感信息。</strong><br>
+  支持 macOS 和 Windows，离线识别，图片和识别结果都留在本机。
+</p>
 
-| 平台 | 下载 | 截图快捷键 |
-| --- | --- | --- |
-| macOS 14 及以上 · Apple Silicon | [精简版 ZIP](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-mac-arm64-reduced.zip) | Option + A |
-| Windows 10 / 11 · x64 | [安装版 EXE](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64-setup.exe) · [免安装版 ZIP](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64.zip) | Alt + A |
+<p align="center">
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64.zip"><strong>Windows 免安装版</strong></a>
+</p>
 
-[SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
 
-Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
+<p align="center">
+  <sub>macOS 版 v0.1.11 在这张模拟资料页上自动遮住了姓名、手机号、邮箱、地址和二维码。</sub>
+</p>
+
+## 打码前后
+
+分享订单时，可以保留字段名，只遮住收件信息。在这张模拟订单里，姓名和电话已经遮好，再用鼠标框住地址就能导出右图。
+
+| 原始截图 | 补遮地址后导出的 PNG |
+| :---: | :---: |
+| ![模拟订单中显示示例用户、全零电话号码和虚构地址](docs/images/order-before.png) | ![收件人、联系电话和收件地址都已被小黑猫遮住，导出图中没有编辑工具栏](docs/images/order-after.png) |
+
+遮挡框内先铺满不透明的薄荷绿底色，再画上小黑猫。复制或保存时，遮挡和截图合并成一张图片，接收方无法移开小黑猫查看被覆盖的原文。
+
+<details>
+<summary><strong>看看编辑时怎么补遮、移动和缩放</strong></summary>
+
+![收件信息编辑示例。工具栏显示自动 2 处、手补 1 处，电话上的小黑猫带有四个拖动控点。](docs/images/order-editor.png)
+
+- **补遮**　在截图选区内的空白处直接拖出一个框。
+- **移动和缩放**　拖小黑猫的身体移动，拖四角调整大小。
+- **删除和撤销**　右键点小黑猫删除该处遮挡。点撤销按钮可以恢复。
+- **调整截图范围**　拖外框的边或角改变范围，拖上方尺寸标签整体移动选区。
+
+这个操作示例在 macOS 测试画布上预设了两个遮挡框，再模拟拖动补遮地址。对比图由编辑器实际导出。
+
+</details>
+
+### 小黑猫会跟着框变换姿势
+
+方框里坐着，长条里趴着，竖着的文字也能沿长边遮挡。遇到特别长的地址，最多会有四只猫并排趴下。
+
+![实际导出的遮挡样式，从左到右依次为坐姿、横向趴姿、长条双猫和竖向趴姿](docs/images/cat-poses.png)
 
 ## 开始使用
 
-- **macOS**　解压后打开 `SnapShade.app`。升级前保存未完成的截图并退出旧版，在原位置替换应用。按 Option + A，或点击菜单栏的小黑猫头像，选择「截取区域」。已授权时直接框选。若出现系统选择器，点选屏幕后拖动框选。
-- **Windows**　运行安装程序，或将免安装版完整解压后双击 `SnapShade.exe`。按 Alt+A 截图，若快捷键已占用，应用会尝试 Alt+Shift+A，也可单击托盘图标。
-- 模型和推理库随程序打包，首次使用无需下载。原图在内存中处理。仅在主动触发时截屏，不记录历史，不上传图片或 OCR 文字。
+| 系统 | 启动方式 | 截图快捷键 |
+| --- | --- | --- |
+| macOS 14 及以上 · Apple Silicon | 解压后打开 `SnapShade.app`，菜单栏会出现小黑猫 | <kbd>Option</kbd> + <kbd>A</kbd> |
+| Windows 10 / 11 · x64 | 运行安装程序，或完整解压后打开 `SnapShade.exe` | <kbd>Alt</kbd> + <kbd>A</kbd> |
 
-### 界面语言
+1. **框选**　按快捷键冻结当前屏幕，拖动鼠标选择要分享的区域。框选的同时，SnapShade 在本机识别屏幕内容。
+2. **检查**　等识别完成，逐项核对。漏掉的内容直接拖动补遮，多遮的地方右键删除。
+3. **分享**　按 <kbd>Enter</kbd> 复制，或点工具栏的保存按钮导出 PNG。
+
+> [!IMPORTANT]
+> 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
+
+[版本说明 v0.1.11](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.11) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+
+Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
+
+<details>
+<summary><strong>完整快捷键</strong></summary>
+
+| 操作 | macOS | Windows |
+| --- | --- | --- |
+| 框选整个屏幕 | ⌘ A | Ctrl + A |
+| 删除遮挡 | 右键或 Control + 点击 | 右键点击 |
+| 撤销 | ⌘ Z | Ctrl + Z |
+| 重新框选 | R | R |
+| 移动工具栏 | — | Tab |
+| 复制 | Enter 或 ⌘ C | Enter 或 Ctrl + C |
+| 保存 PNG | ⌘ S | Ctrl + S |
+| 取消 | Esc | Esc |
+
+如果 Windows 上 Alt + A 被占用，应用会尝试 Alt + Shift + A。也可以单击托盘图标截图。
+
+</details>
+
+## 常见问题
+
+<details>
+<summary><strong>能识别哪些信息？截图会上传吗？</strong></summary>
+
+可识别手机号、邮箱、IP 地址、部分凭证、人脸和二维码等，也会结合标签和版式定位姓名、住址、出生日期和证件号码。小黑猫按框的尺寸实时绘制，极小的区域可能只显示猫头或底色。
+
+识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
+
+[查看识别范围、限制和测试结果](docs/verification.md)
+
+</details>
+
+<details>
+<summary><strong>怎么切换界面语言？</strong></summary>
 
 在 Mac 上点击菜单栏的小黑猫，或在 Windows 上右键点击托盘图标，打开「语言 / 語言 / Language」。默认勾选「跟随系统」，也可选择「简体中文」「繁體中文」或「English」。选择后重新打开菜单或开始下一次截图即可看到新语言，无需重启。SnapShade 会为当前用户记住选择，切回「跟随系统」会清除手动选择。
 
 跟随系统时，Mac 使用系统为 SnapShade 指定的语言偏好，Windows 使用当前用户的显示语言。未匹配时使用英文。手动选择只影响 SnapShade 自己的界面，系统对话框及 Windows 安装和卸载界面仍使用系统语言。截图内容和离线识别规则保持不变。
 
-### Mac 开机自动启动
+</details>
 
-点击菜单栏的小黑猫头像，选择「开机自动启动」。勾选后，当前用户下次登录这台 Mac 时 SnapShade 会在菜单栏启动。再次点击可关闭，不会退出当前应用。登录时不会自动截图。
+<details>
+<summary><strong>Mac 怎么跳过每次选屏？</strong></summary>
 
-开关使用 macOS 登录项，每次打开菜单都会读取系统状态。若显示「待系统允许」，点击可前往系统设置。普通启动不会重新打开已关闭的开关。建议将应用保存在固定位置，本地构建使用 `dist/mac/SnapShade.app`。Windows 版暂未提供此开关。
-
-### Mac 截图权限
+点击菜单栏的小黑猫，选择「截取区域」或直接按 Option + A。升级前请先保存未完成的截图并退出旧版，在原位置替换应用。
 
 已有屏幕录制权限时，快捷键会直接截取鼠标所在屏幕。没有权限时使用 [macOS 系统选择器](https://developer.apple.com/videos/play/wwdc2023/10053/?time=395)，每次只请求所选屏幕的一张截图，无需进系统设置。想跳过选屏时，可主动在菜单栏选择「直接截图权限…」申请。系统若提示重新打开应用，请先保存当前截图。
 
 首次从旧版临时签名切换到固定签名后，需要为新身份重新授权。若开关已开启但仍要求选屏，旧授权可能仍绑定旧版程序。确认签名不匹配后，可在「屏幕与系统录音」中单独移除 SnapShade 旧条目，再用当前版本申请。macOS 还可能单独询问是否允许直接访问，确认后即可使用快捷键。应用不会自行清除权限或更改系统信任。签名与隐私授权的关系见 [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。
 
-## 操作
+</details>
 
-小黑随拖动实时绘制。方框和常规头像框里画坐姿，细长框里沿长边画趴姿。脸部等比缩放，身体和卷尾随选区调整。特别长的区域会并排绘制 2 至 4 只。短边不足 19 像素的非长条框简化为猫头，不足 6 像素时只保留底色。
+<details>
+<summary><strong>Mac 怎么设置开机自动启动？</strong></summary>
 
-遮挡框内先铺满不透明的薄荷绿底色，圆角和柔边只在框外延伸。复制和保存使用已经合并遮挡的像素。
+点击菜单栏的小黑猫头像，选择「开机自动启动」。勾选后，当前用户下次登录这台 Mac 时 SnapShade 会在菜单栏启动。再次点击可关闭，不会退出当前应用。登录时不会自动截图。
 
-框选后直接拖动编辑。空白处拖出新遮挡，拖小黑中间移动，拖小黑边角缩放。鼠标移到图案上时显示遮挡控点，工具栏会提示当前指针位置可用的操作。
+开关使用 macOS 登录项，每次打开菜单都会读取系统状态。若显示「待系统允许」，点击可前往系统设置。普通启动不会重新打开已关闭的开关。建议将应用保存在固定位置，本地构建使用 `dist/mac/SnapShade.app`。Windows 版暂未提供此开关。
 
-右键点击小黑会删除该遮挡及边框，可直接在原位置重新拖动补遮。多个遮挡重叠时，每次只删除最上层的一个。误删后可按 ⌘Z（Windows 用 Ctrl+Z）或点击工具栏的撤销按钮恢复。
+</details>
 
-拖截图外框的边或四角可调整截图范围，拖显示宽高的尺寸标签可整体平移截图范围。小黑贴着外框时，拖最外侧的方点调整截图，拖内侧的小黑控点调整遮挡。缩小选区后再拉大，已有的遮挡仍位于原图对应位置。若想重新框选，直接在选区外拖动，或按 R。
+## 开发与测试
 
-**自动识别有遗漏风险，发送前请复查**，尤其是小字、暗色背景、倾斜或裁切的证件、换行凭证和小头像。调整边缘或移动时也要检查原来被盖住的内容。
+SnapShade 采用 C++17 共享识别与绘制逻辑，macOS 使用 AppKit 和 ScreenCaptureKit，Windows 使用 Win32。PP-OCRv6 Tiny 负责文字识别，YuNet 检测人脸，模型通过 ONNX Runtime 在 CPU 上运行。
 
-| 操作 | Mac | Windows |
-| --- | --- | --- |
-| 截当前屏幕全部内容 | ⌘A | Ctrl+A |
-| 补充遮挡 | 拖选区内空白处 | 拖选区内空白处 |
-| 移动或缩放遮挡 | 拖小黑中间或边角 | 拖小黑中间或边角 |
-| 调整截图范围 | 拖外框边角或尺寸标签 | 拖外框边角或尺寸标签 |
-| 删除遮挡 | 右键或 Control + 点击小黑 | 右键点击小黑 |
-| 撤销一次编辑 | 撤销按钮或 ⌘Z | 撤销按钮或 Ctrl+Z |
-| 重新框选 | R | R |
-| 复制 | 回车或 ⌘C | 回车或 Ctrl+C |
-| 保存 PNG | ⌘S | Ctrl+S |
-| 取消 | Esc | Esc |
-
-识别未结束时按复制或保存会排队，识别完成后自动执行。需要先检查的内容，请等结果出现再导出。模型加载失败或识别报错时会禁止导出。
-
-## 识别范围
-
-- PP-OCRv6 Tiny 检测文字并按行识别，使用号码、邮箱、IPv4 和凭证等规则定位敏感字符串，支持部分全角字符和间隔空格。姓名、地址优先使用同一行的标签和右侧文本关联。无需读取系统辅助功能树。
-- 检测到竖向文字时，对局部区域尝试顺时针和逆时针 90° 识别。对逐字竖排的长号码，尝试将数字拼成一行再识别。不会额外旋转整张截图或加载新模型。
-- 居民身份证正面识别到号码标题后，进一步核对左侧标签列的相对位置和行距。标签拆成单字时可利用原分辨率的蓝色印刷字定位。版式匹配后补齐姓名、出生、住址多行和证号的范围，并保留已有遮挡。模板有意留出保护余量，可能覆盖部分标签或空白。标题被裁掉、严重倾斜、反光或非标准版式时可能失效。
-- 支持「出生」「出生日期」「出生年月」「生日」「DOB」等标签和常见日期格式。也会尝试关联标签下方的日期，或用附近身份证号中的出生信息匹配缺少标签的日期。普通日期本身不会触发此规则。复杂背景、大角度倾斜、断行或小字仍可能漏识别。
-- YuNet 负责检测脸部，不识别身份，若竖向文字中检测到长串敏感值或多个敏感字段，按识别成功的方向补查人脸。二维码由定位图形匹配，不解析内容。尚未加入条形码或车牌专用模型。
-- 原生界面分别使用 AppKit / ScreenCaptureKit 和 Win32。跨平台核心使用 C++17 和 CPU 版 ONNX Runtime。自动遮挡和手动补遮共用曲线绘制代码，无需加载图案文件。
-- 小黑猫由[绘制代码](src/Sticker.cpp)根据遮挡框尺寸实时生成。第三方模型及运行库的来源见 [licenses](licenses/Models.txt)。
-
-## 性能与验证
-
-### 0.1.11 手动切换界面语言
-
-`mac/tests/run.sh` 在独立的测试应用中依次选择三种语言，检查勾选状态、菜单和截图工具栏文案，再用新进程检查偏好保存和恢复跟随系统。`scripts/test.sh` 中的 `windows/tests/UiText.cpp` 覆盖系统语言与手动选择的组合、无效设置回退和菜单文案。
-
-### 0.1.10 应用图标与系统语言
-
-`scripts/icons.sh` 用菜单栏同一套猫头轮廓生成薄荷绿底的 Mac 和 Windows 应用图标。Mac 的菜单栏继续使用适应系统外观的单色模板。Mac 版用 `mac/localizations.sh` 打包三套语言资源，`mac/tests/run.sh` 通过进程级语言参数测试菜单、权限文案、识别提示和编辑器，并检查不支持的语言回退到英文。语言测试无需修改系统偏好。
-
-Windows 用 `windows/tests/UiText.cpp` 测试显示语言映射和文案。0.1.10 在 Mac 上交叉编译，检查了客户端和安装程序内嵌的 9 种图标尺寸，未在 Windows 实机运行。
-
-### 0.1.9 右键删除和菜单栏图标
-
-Mac 离屏测试逐像素检查删除后原边框所在的区域，并验证原地重画、撤销和重叠遮挡的顺序。菜单栏图标由 AppKit 绘制，使用模板图像跟随系统着色。`mac/tests/run.sh` 检查 1× 和 2× 透明度，浅色和深色效果示例输出到 `build/macui/MenuIcon.png`。
-
-### 0.1.8 拖动编辑
-
-Mac 版用 2× 合成画布模拟鼠标操作，覆盖截图外框八方向缩放、尺寸标签平移、自动和手动遮挡的移动与缩放、贴边冲突、右键停用、恢复及撤销。测试检查拖动过程中禁止导出，松手后 PNG 的尺寸和遮挡像素与预期一致。另用精简版运行库和实际模型在离屏面板上识别普通和密集页面，验证导出和关闭后画布释放。打包后的程序用四张合成图验证预览，保留 0.1.7 的固定签名。未触发真实桌面截图，也未写入剪贴板。
-
-Windows 版在 Mac 上交叉编译 x64 客户端并生成便携包和安装器。布局、像素及模拟鼠标操作测试已通过，未在 Windows 实机运行。
-
-### Mac 0.1.7 运行库裁剪
-
-在 M1 Pro 上解压两个固定签名包，核对字典和模型文件后，用同一份识别代码分别加载包内运行库。28 张合成图每张交替测 8 次，每版共 224 次。耗时按预热后的 `snap::detect` 统计，P50 和 P95 取升序数组中序号为 `ceil(n × p)` 的值，序号从 1 开始。体积按 1 MB = 1,000,000 字节计算。
-
-| 测量项 | 标准版 | 精简版 |
-|---|---:|---:|
-| ZIP | 16.55 MB | 7.97 MB |
-| 解压文件总大小 | 43.31 MB | 10.32 MB |
-| 包内 ONNX Runtime | 35.23 MB | 2.00 MB |
-| 平均耗时 | 132.26 ms | 131.29 ms |
-| P50 | 129.66 ms | 129.31 ms |
-| P95 | 175.04 ms | 168.97 ms |
-
-三个模型在固定测试输入上的 21 个输出共 11,384,568 个浮点值逐位相同。每轮 104 个遮挡框位置和顺序一致，另用两个包内的程序离屏导出 5 张 PNG，逐字节相同。合成样本只能验证这些输入，无法推算所有真实截图的准确率。
-
-系统负载会影响耗时。另两组按整批切换版本的测试中，精简版 P50 略低或相近，P95 分别从 308 增至 319 ms、从 404 增至 485 ms。逐张交替测量可缩短同一输入在两版间的时间差。此处未验证持续高负载下的尾部延迟是否持平。
-
-### Mac 内存与交互测试
-
-Mac 0.1.7 保留预热的模型。文字和人脸模型共享临时计算缓冲区，整轮识别结束后将空闲页交给 macOS 按需回收。系统可以立即把这些页用于其他应用，也可以暂时保留物理页供下次识别复用。截图和导出的 PNG 不进入这个缓冲区。
-
-`./mac/tests/latency.sh 32 --memory` 在隐藏窗口交替处理两张 3024×1964 合成图。每轮创建新画布，识别、绘制并生成全图 PNG，关闭后等待 300 毫秒检查画布和面板是否已释放。输出包含从发起扫描到收到结果的耗时、进程启动以来的内存峰值和关闭后的占用。内存取 macOS 的 physical footprint，单位为 MiB。该测试不读取桌面或写入剪贴板。
-
-在同一台 M1 Pro 上用这套流程交替测试两个版本，各 32 轮。每种页面的首次识别不计入耗时中位数，内存统计包含全部轮次。另在最后一轮关闭 30 秒后采样。数字会随分辨率、页面和系统负载变化。
-
-| 测量项 | 0.1.6 | 0.1.7 |
-| --- | ---: | ---: |
-| 全程峰值 | 486.9 MiB | 322.5 MiB |
-| 关闭 300 毫秒后的中位数 | 221.1 MiB | 43.6 MiB |
-| 最后关闭 30 秒后 | 205.7 MiB | 43.8 MiB |
-| 普通页面，6 处遮挡 | 126.5 毫秒 | 126.0 毫秒 |
-| 密集文字，28 处遮挡 | 216.8 毫秒 | 213.4 毫秒 |
-
-在 Apple M1 Pro 上用真实离线模型和 2560×1600 合成图测试 0.1.4。模型预热后在离屏 AppKit 面板模拟鼠标拖选，计时到遮挡重绘完成。表内单位为毫秒。松手等待不含屏幕抓取、桌面合成、物理屏幕刷新及导出时间。
-
-| 样本 | 拖选 | 次数 | 开始扫描到结果的中位数 | 松手后中位数 | 松手后 P95 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 个人资料，6 处 | 150 | 10 | 109.9 | 10.5 | 108.1 |
-| 密集文字，28 处 | 150 | 10 | 185.2 | 47.5 | 66.6 |
-| 个人资料，6 处 | 300 | 10 | 109.8 | 11.6 | 27.2 |
-| 密集文字，28 处 | 300 | 10 | 190.6 | 11.6 | 13.0 |
-
-测试覆盖合成资料页、暗色页面、二维码、敏感规则、Retina 裁剪、点击取消、补遮和撤销。另有 22 张合成样本检查横竖证号、出生日期、多字段组合及模拟头像的脸部和头发轮廓，并检查普通竖排文字和订单日期是否被误遮。用不同背景比对遮挡区域，验证识别框内所有像素（含四角）完全一致，框外柔边有渐变。没有据此推算真实图片召回率。
-
-Mac 0.1.5 与 0.1.4 的签名要求一致。新版通过离屏拖动、边角调整、移动、撤销、12 种尺寸的 PNG 导出和 8 项模拟截图流程测试。9 组新增合成卡片检查了两到三行住址、横竖方向以及小图在大屏幕上的识别。0.1.5 未重测真实桌面快捷键。Windows 的工具栏布局、调整、预览、导出和剪贴板像素测试在 Mac 通过，未构建新版 Windows 安装包或在 Windows 实机运行。
-
-## 开发与复现
-
-以下命令在本目录运行。构建机为 Apple Silicon Mac，安装 Xcode 和命令行工具。构建期需联网获取尚未缓存的依赖，版本与校验值见下载脚本。生成的工具链、权重、临时文件和输出都位于本目录。
-
-首次配置本机固定签名时，在构建前运行一次 `./mac/setup-local-signing.sh`。脚本在用户登录钥匙串里创建或复用专用代码签名证书，私钥按不可导出方式导入。本地文件 `.mac-signing-identity` 只保存证书指纹，已排除在 Git 和安装包之外。请保留这张证书和私钥。后续直接运行 `./mac/build.sh`，脚本会核验签名并拒绝与已固定身份冲突的设置。在没有配置本机签名的工作区，可通过 `SNAPSHADE_SIGN_IDENTITY` 指定已有的 Apple 签名身份，否则使用临时签名。
-
-只需生成独立压缩包时，运行 `./mac/build.sh --archive-only`，保留 `dist/mac/SnapShade.app` 原版本。常规构建后可用 `./mac/tests/local-signing.sh` 检查不同构建是否满足彼此的签名要求，并验证同名临时签名会被拒绝。此测试不修改运行中的应用，也不授予录屏权限。
-
-```sh
-./scripts/dependencies.sh
-./scripts/icons.sh
-./mac/build.sh
-./windows/toolchain-macos.sh
-./windows/nsis-macos.sh
-./scripts/windows-package.sh
-./windows/installer.sh
-(cd dist && shasum -a 256 SnapShade-* > SHA256SUMS)
-```
-
-```sh
-./scripts/test.sh 10
-./mac/tests/tensors.sh
-./mac/tests/latency.sh 32 --memory
-./mac/tests/run.sh "$PWD/dist/Patterns-0.1.11.png" "$PWD/dist/Editor-0.1.11"
-./mac/tests/latency.sh 10 150
-./build/macui/latency 10 300
-./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/sample-2x.png" "$PWD/dist/Preview-0.1.11.png"
-./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/card-1.png" "$PWD/dist/Card-0.1.11-1.png"
-```
-
-离屏测试需要 macOS 窗口服务。`mac/tests/run.sh` 使用模拟的选屏回调检查直接截图、临时选屏、取消、异常和权限失效等流程，不触发真实桌面读取。把最后一条命令中的 `--preview` 和两个路径改为 `--demo "$PWD/build/sample-2x.png"` 即可在合成图上交互试用。测试样例不使用个人数据。
-
-### 单独构建 Mac 精简版
-
-在 Apple Silicon Mac 上准备好标准依赖、Python 3.12、uv、CMake 和 Ninja。脚本用项目自带的 ONNX Runtime 1.24.4 将 PP-OCRv6 tiny 检测、识别和 YuNet 三个模型转换为 CPU 优化的 ORT 格式，根据优化后实际用到的算子和数据类型[裁剪运行库](https://onnxruntime.ai/docs/build/custom.html)。保留原精度、字典和识别规则。模型或目标架构变化后需要重新转换并构建匹配的库。Windows 和 Mac 常规构建继续使用原始 ONNX 文件。
-
-```sh
-./scripts/build-reduced-runtime.sh
-full=vendor/ort/osx-arm64/libonnxruntime.dylib
-slim=build/ort-trim/reduced/libonnxruntime.1.24.4.dylib
-graphs=build/ort-trim/models
-./scripts/runtime-outputs.sh "$full" "$slim" "$graphs"
-./scripts/test.sh 1
-SNAPSHADE_INTERLEAVE=1 ./scripts/runtime-compare.sh "$full" "$slim" 8 "$graphs"
-./mac/build.sh --archive-only --runtime "$slim" --models "$graphs"
-```
-
-精简版仅生成独立的 `-reduced.zip`，保留标准 ZIP 和 `dist/mac/SnapShade.app`。第一项对比逐位检查三个模型的原始浮点输出。第二项使用相同的合成图和识别代码，由 Ruby 脚本协调两个已预热的进程在每张图上轮流识别，每轮调换先后顺序，对比遮挡框数量、顺序和坐标。`build/runtime-compare/interleaved/` 下的 `timings.tsv` 记录单次识别耗时，包含临时缓冲区清理，排除抓屏、图片解码、绘制和导出。
+[构建与复现](docs/build.md) · [识别范围与性能测试](docs/verification.md) · [小黑猫绘制代码](src/Sticker.cpp) · [第三方模型与许可](licenses/Models.txt)
