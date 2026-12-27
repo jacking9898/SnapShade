@@ -58,6 +58,10 @@ int main() {
         for (const auto& button : buttons) assert(*button(lang));
         assert(std::wstring(instructions(lang)).find(L"Ctrl + Z") != std::wstring::npos);
         assert(std::wstring(aim(lang)).find(L"Esc") != std::wstring::npos);
+        auto window = lang == Language::English ? L"window" :
+                      lang == Language::Traditional ? L"視窗" : L"窗口";
+        assert(std::wstring(aimWindow(lang)).find(window) != std::wstring::npos);
+        assert(std::wstring(instructions(lang)).find(window) != std::wstring::npos);
         auto filter = pngFilter(lang);
         assert(std::wstring(filter).find(L"*.png") != std::wstring::npos);
         auto pattern = filter + std::wcslen(filter) + 1;

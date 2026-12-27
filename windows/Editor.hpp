@@ -17,6 +17,7 @@ public:
     void finishDetection();
     void press(POINT pt);
     void move(POINT pt);
+    void leave();
     void release(POINT pt);
     void rightClick(POINT pt);
     void cancelDrag();
@@ -25,7 +26,7 @@ public:
     const wchar_t* cursorName(POINT pt) const;
 
 private:
-    enum class Mode { Aim, Select, Edit, Add, Adjust, Crop };
+    enum class Mode { Aim, WindowPress, Select, Edit, Add, Adjust, Crop };
     enum class State { Scanning, Ready, Error };
     enum class Part { Outside, Toolbar, Crop, Blank, Mask };
     struct Hit {
@@ -38,6 +39,7 @@ private:
     Detector detector;
     std::shared_ptr<Frame> frame;
     std::unique_ptr<Surface> dim, canvas;
+    std::vector<snap::Rect> windows;
     std::vector<Mask> masks;
     struct Edit { size_t index; std::optional<Mask> previous; RECT previousCrop{}; };
     std::vector<Edit> undo;
@@ -59,6 +61,7 @@ private:
     void undoLast();
     Hit hit(POINT pt, bool exactMask = false) const;
     RECT adjusted(POINT pt) const;
+    void updateSelection(POINT pt);
     void change();
     void exportSelection(Export action);
     void drawToolbar(HDC dc) const;

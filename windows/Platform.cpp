@@ -1,7 +1,9 @@
 #include "Platform.hpp"
+#include "EditorLayout.hpp"
 #include "Pixels.hpp"
 #include "UiText.hpp"
 #include <commdlg.h>
+#include <dwmapi.h>
 #include <wincodec.h>
 #include <winreg.h>
 #include <wrl/client.h>
@@ -87,6 +89,58 @@ std::shared_ptr<Frame> freeze(RECT monitor) {
     ReleaseDC(nullptr, desktop);
     if (!ok) throw std::runtime_error("capture");
     return frame;
+}
+
+namespace {
+struct WindowList {
+    snap::Rect monitor;
+    std::vector<snap::Rect> frames;
+};
+
+BOOL CALLBACK collectWindow(HWND window, LPARAM context) {
+    DWORD pid = 0;
+    if (!IsWindowVisible(window) || IsIconic(window) || window == GetShellWindow() ||
+        !GetWindowThreadProcessId(window, &pid) || pid == GetCurrentProcessId()) return TRUE;
+    auto style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if (style & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) return TRUE;
+    if (style & WS_EX_LAYERED) {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        if (GetLayeredWindowAttributes(window, nullptr, &alpha, &flags) &&
+            (flags & LWA_ALPHA) && !alpha) return TRUE;
+    }
+    wchar_t type[128]{};
+    GetClassNameW(window, type, ARRAYSIZE(type));
+    for (auto name : {L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd",
+                      L"#32768", L"tooltips_class32"})
+        if (!lstrcmpiW(type, name)) return TRUE;
+    DWORD cloaked = 0;
+    if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
+        return TRUE;
+
+    // PerMonitorV2 keeps the fallback in the same units as BitBlt. Prefer
+    // DWM's visible frame to avoid the invisible resize border of Win32 apps.
+    RECT r{};
+    if ((FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) ||
+         IsRectEmpty(&r)) && !GetWindowRect(window, &r)) return TRUE;
+    auto& list = *reinterpret_cast<WindowList*>(context);
+    auto frame = localWindow(list.monitor, r.left, r.top, r.right, r.bottom);
+    if (frame.w) {
+        // Exceptions must not cross the Win32 callback boundary.
+        try { list.frames.push_back(frame); }
+        catch (...) { return FALSE; }
+    }
+    return TRUE;
+}
+} // namespace
+
+std::vector<snap::Rect> windowFrames(RECT monitor) {
+    WindowList list{{int(monitor.left), int(monitor.top), int(monitor.right-monitor.left),
+                     int(monitor.bottom-monitor.top)}, {}};
+    // Preserve front-to-back order. Keep only rectangles, never titles or
+    // handles. If enumeration fails the user can still drag a normal crop.
+    if (!EnumWindows(collectWindow, reinterpret_cast<LPARAM>(&list))) return {};
+    return std::move(list.frames);
 }
 
 struct RedactedImage : Pixels {

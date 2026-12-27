@@ -5,21 +5,34 @@
 <h1 align="center">SnapShade</h1>
 
 <p align="center">
-  <strong>框选截图，让小黑猫遮住敏感信息。</strong><br>
+  <strong>单击选窗口，拖动选区域，让小黑猫遮住敏感信息。</strong><br>
   支持 macOS 和 Windows，全程离线识别。
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SnapShade-0.1.11-win-x64.zip"><strong>Win 免安装版</strong></a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-win-x64.zip"><strong>Win 免安装版</strong></a>
 </p>
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
 
 <p align="center">
-  <sub>macOS 版 v0.1.11 在这张模拟资料页上自动遮住了姓名、手机号、邮箱、地址和二维码。</sub>
+  <sub>macOS 版 v0.1.12 在这张模拟资料页上自动遮住了姓名、手机号、邮箱、地址和二维码。</sub>
 </p>
+
+## 选窗口，还是只截一块？
+
+按 <kbd>Option</kbd> + <kbd>A</kbd>（Mac）或 <kbd>Alt</kbd> + <kbd>A</kbd>（Windows）开始截图。**单击和拖动都能直接用，无需切换模式。**
+
+- **截整个窗口**　把鼠标移到目标窗口，绿色边框会标出范围，顶部显示截图尺寸。单击即可选中。
+- **只截一部分**　即使窗口已高亮，也可以直接按住鼠标拖出想要的区域。选好后可以拖动外框微调，按 <kbd>R</kbd> 重新选择。
+
+| 悬停预览 | 选中编辑 |
+| :---: | :---: |
+| ![模拟订单窗口高亮，提示单击选窗口或拖动框选，尺寸为 1224 × 588](docs/images/window-hover.png) | ![单击选中窗口后出现调整手柄和工具栏，地址已手动补遮](docs/images/order-editor.png) |
+
+窗口重叠时，优先选中鼠标下最上层的窗口。截图保留屏幕上实际可见的内容。想截完整窗口，请先把它移到最前面，并放在同一块屏幕内。
 
 ## 打码前后
 
@@ -33,8 +46,6 @@
 
 <details>
 <summary><strong>看看编辑时怎么补遮、移动和缩放</strong></summary>
-
-![收件信息编辑示例。工具栏显示自动 2 处、手补 1 处，电话上的小黑猫带有四个拖动控点。](docs/images/order-editor.png)
 
 - **补遮**　在截图选区内的空白处直接拖出一个框。
 - **移动和缩放**　拖小黑猫的身体移动，拖四角调整大小。
@@ -56,14 +67,14 @@
 - **macOS 14 及以上（Apple Silicon）**　解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
 - **Windows 10 / 11（x64）**　运行安装程序，或完整解压后打开 `SnapShade.exe`。按 <kbd>Alt</kbd> + <kbd>A</kbd> 截图。
 
-1. **框选**　按快捷键冻结当前屏幕，拖动鼠标选择要分享的区域。框选的同时，SnapShade 在本机识别屏幕内容。
+1. **选择范围**　单击高亮窗口或拖动框选。没有可选窗口时仍可自由框选。
 2. **检查**　等识别完成，逐项核对。漏掉的内容直接拖动补遮，多遮的地方右键删除。
 3. **分享**　按 <kbd>Enter</kbd> 复制，或点工具栏的保存按钮导出 PNG。
 
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.11](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.11) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.11/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.12](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.12) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
 
@@ -92,7 +103,7 @@ Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未�
 
 可识别手机号、邮箱、IP 地址、部分凭证、人脸和二维码等，也会结合标签和版式定位姓名、住址、出生日期和证件号码。小黑猫按框的尺寸实时绘制，极小的区域可能只显示猫头或底色。
 
-识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
+识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。每次截图只获取一次窗口位置和前后顺序，后台不会持续监视窗口。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
 
 [查看识别范围、限制和测试结果](docs/verification.md)
 

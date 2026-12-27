@@ -3,12 +3,34 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 
 namespace win {
 enum class Tool { Undo, Reselect, Save, Cancel, Copy, None };
 
 inline bool contains(snap::Rect r, int x, int y) {
     return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h;
+}
+
+// Both monitor and window coordinates are physical desktop pixels. A window
+// can straddle displays, including monitors to the left of the primary one.
+inline snap::Rect localWindow(snap::Rect monitor, int left, int top, int right, int bottom) {
+    left = std::max(left, monitor.x);
+    top = std::max(top, monitor.y);
+    right = std::min(right, monitor.x+monitor.w);
+    bottom = std::min(bottom, monitor.y+monitor.h);
+    if (right-left < 3 || bottom-top < 3) return {};
+    return {left-monitor.x, top-monitor.y, right-left, bottom-top};
+}
+
+inline const snap::Rect* windowAt(const std::vector<snap::Rect>& windows, int x, int y) {
+    for (const auto& window : windows)
+        if (contains(window, x, y)) return &window;
+    return nullptr;
+}
+
+inline bool startsDrag(int dx, int dy, int threshold) {
+    return std::abs(dx) >= threshold || std::abs(dy) >= threshold;
 }
 
 struct ToolStrip {

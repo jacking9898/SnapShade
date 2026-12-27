@@ -19,6 +19,8 @@ Result detect(const uint8_t *pixels, int width, int height, int stride) {
 @interface ShadeCanvas (Test)
 - (void)finish:(const snap::Result *)result;
 - (void)selectAll:(id)sender;
+- (void)reselect:(id)sender;
+- (NSRect)region;
 - (void)undo:(id)sender;
 - (NSData *)redactedPNG;
 @end
@@ -259,6 +261,83 @@ static void checkCrop(ShadeCanvas *canvas) {
     [canvas undo:nil];
 }
 
+static void checkWindowSelection(ShadePanel *panel, CGImageRef image) {
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
+    panel.contentView = canvas;
+    NSRect front = NSMakeRect(160, 100, 320, 240), back = NSMakeRect(40, 45, 610, 370);
+    [canvas setWindowTargets:@[[NSValue valueWithRect:front], [NSValue valueWithRect:back]]
+              initialPointer:{200, 200}];
+    // Even before a mouse-move or the first OCR result the front window
+    // should light up. Hovering alone must never enable export.
+    assert(NSEqualRects(canvas.region, front));
+    assert(![canvas redactedPNG]);
+    auto move = ^(NSPoint p) { [canvas mouseMoved:event(canvas, p, NSEventTypeMouseMoved)]; };
+    move({90, 180});
+    assert(NSEqualRects(canvas.region, back));
+    move({160, 100}); // Top and left edges are inclusive in a flipped canvas.
+    assert(NSEqualRects(canvas.region, front));
+    move({400, 340});
+    assert(NSEqualRects(canvas.region, back));
+    move({240, 210});
+    assert(NSEqualRects(canvas.region, front));
+    [canvas mouseExited:[NSEvent enterExitEventWithType:NSEventTypeMouseExited
+        location:NSMakePoint(801,220) modifierFlags:0 timestamp:0 windowNumber:panel.windowNumber
+        context:nil eventNumber:0 trackingNumber:0 userData:nullptr]];
+    assert(NSIsEmptyRect(canvas.region));
+
+    // A click with slight jitter across a boundary still chooses the window
+    // pressed. OCR may finish after the click.
+    drag(canvas, {479, 210}, {481, 211});
+    assert(NSEqualRects(canvas.region, front));
+    assert(![canvas redactedPNG]);
+    snap::Result result = {{{400, 300, 100, 80}}, 1.0};
+    [canvas finish:&result];
+    checkSticker(output(canvas, 640, 480), nil, {80, 100, 100, 80});
+    move({80, 110});
+    assert(NSEqualRects(canvas.region, front));
+    drag(canvas, {480, 340}, {510, 360});
+    output(canvas, 700, 520);
+    [canvas undo:nil];
+    drag(canvas, {300, 220}, {410, 250});
+    checkSticker(output(canvas, 640, 480), nil, {280, 240, 220, 60});
+    click(canvas, {340, 235}, true);
+    assert(rgb(output(canvas, 640, 480), 360, 270) == 0xff0000);
+
+    [canvas reselect:nil];
+    move({260, 240});
+    assert(![canvas redactedPNG] && NSEqualRects(canvas.region, front));
+    checkSticker(preview(canvas), nil, {400, 300, 100, 80});
+    [canvas selectAll:nil];
+    output(canvas, 1600, 1000);
+    [canvas reselect:nil];
+    click(canvas, {705, 230});
+    assert(![canvas redactedPNG] && NSIsEmptyRect(canvas.region));
+    click(canvas, {85, 200});
+    output(canvas, 1220, 740);
+
+    [canvas reselect:nil];
+    drag(canvas, {410, 310}, {88, 120}); // across two windows, in reverse
+    output(canvas, 644, 380);
+    [canvas reselect:nil];
+    drag(canvas, {300, 220}, {304, 224});
+    output(canvas, 8, 8);
+    [canvas reselect:nil];
+    [canvas mouseDown:event(canvas, {300, 220}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {610, 220}, NSEventTypeLeftMouseDragged)];
+    [canvas mouseUp:event(canvas, {300, 220}, NSEventTypeLeftMouseUp)];
+    assert(![canvas redactedPNG]); // A reversed drag is not a click.
+    [canvas mouseDown:event(canvas, {320, 215}, NSEventTypeLeftMouseDown)];
+    [canvas mouseUp:event(canvas, {345, 235}, NSEventTypeLeftMouseUp)];
+    output(canvas, 50, 40); // Coalesced drag, only down and up delivered.
+    [canvas reselect:nil];
+    [canvas setWindowTargets:@[] initialPointer:{290, 175}];
+    click(canvas, {290, 175});
+    assert(![canvas redactedPNG]);
+    drag(canvas, {110, 85}, {400, 275});
+    output(canvas, 580, 380);
+    puts("Window hover, click, drag, reselect and masked export passed");
+}
+
 static void checkAdjustments(ShadeCanvas *canvas) {
     NSButton *undo = tool(canvas, @selector(undo:));
     assert(undo.enabled && !undo.hidden);
@@ -364,7 +443,11 @@ static void exportEditor(ShadePanel *panel, CGContextRef bitmap, NSString *path)
     panel.contentView = canvas;
     snap::Result result = {{{502, 343, 152, 70}, {502, 461, 264, 70}}, 1.0};
     [canvas finish:&result];
-    drag(canvas, {94, 76}, {706, 370});
+    [canvas setWindowTargets:@[[NSValue valueWithRect:NSMakeRect(94,76,612,294)]]
+              initialPointer:{340, 220}];
+    NSData *hover = [preview(canvas) representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert([hover writeToFile:[path stringByAppendingString:@"-window.png"] atomically:YES]);
+    click(canvas, {340, 220});
     drag(canvas, {251, 289}, {563, 326});
     click(canvas, {311, 248});
     NSBitmapImageRep *rep = [canvas bitmapImageRepForCachingDisplayInRect:canvas.bounds];
@@ -433,6 +516,8 @@ int main(int argc, const char *argv[]) {
             FinishRecognizer();
             return 0;
         }
+        @autoreleasepool { checkWindowSelection(panel, image); }
+        panel.contentView = canvas;
         drag(canvas, {100, 100}, {650, 400});
         assert(![canvas redactedPNG]);
         snap::Result result = {{{400, 300, 300, 80}, {120, 390, 180, 80}}, 1.0};

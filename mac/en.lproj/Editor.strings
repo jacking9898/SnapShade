@@ -4,13 +4,14 @@
 "tool.cancel" = "Cancel capture (Esc)";
 "tool.copy" = "Copy";
 "tool.copy.help" = "Copy redacted image (↩ or ⌘C)";
-"canvas.accessibility" = "Capture area. Drag in a blank area to add a mask. Drag a cat to move it or its edges to resize it. Drag the size label to move the selection. Right-click a mask to delete it. Press Command Z to undo.";
+"canvas.accessibility" = "Click a highlighted window or drag to select an area. Drag in a blank area to add a mask. Drag a cat to move it or its edges to resize it. Drag the size label to move the selection. Right-click a mask to delete it. Press Command Z to undo.";
 "hint.crop.resize" = "Drag edges to resize selection";
 "hint.crop.move" = "Drag size label to move selection";
 "hint.mask.resize" = "Drag edges to resize mask";
 "hint.mask.move" = "Drag to move · Right-click to delete";
 "hint.draw" = "Drag to mask · Drag edges to resize";
 "hint.select" = "Drag to select   ·   ⌘A Full screen   ·   Esc Cancel";
+"hint.window" = "Click a window  ·  Drag for an area  ·  ⌘A Full screen  ·  Esc Cancel";
 "status.failed" = "Scan failed · Retry";
 "status.pending.copy" = "Copy after scan…";
 "status.pending.save" = "Save after scan…";

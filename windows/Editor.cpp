@@ -80,6 +80,7 @@ void Editor::start() {
     try {
         frame = freeze(m);
         detector.submit(frame);
+        windows = windowFrames(m);
         dim = std::make_unique<Surface>(screen.right, screen.bottom);
         canvas = std::make_unique<Surface>(screen.right, screen.bottom);
         PatBlt(dim->dc, 0, 0, screen.right, screen.bottom, BLACKNESS);
@@ -109,6 +110,7 @@ void Editor::stop() {
     ShowWindow(hwnd, SW_HIDE);
     pending.reset();
     detector.submit(nullptr);
+    windows.clear();
     masks.clear();
     undo.clear();
     canvas.reset();
@@ -187,7 +189,8 @@ void Editor::change() {
 }
 
 const wchar_t* Editor::cursorName(POINT pt) const {
-    if (mode == Mode::Aim || mode == Mode::Select || mode == Mode::Add) return IDC_CROSS;
+    if (mode == Mode::Aim || mode == Mode::WindowPress || mode == Mode::Select || mode == Mode::Add)
+        return IDC_CROSS;
     Edges sides = handle;
     if (mode == Mode::Edit) {
         auto target = hit(pt);
@@ -221,6 +224,7 @@ void Editor::rightClick(POINT pt) {
 
 void Editor::press(POINT pt) {
     if (dragging()) return;
+    cursor = pt;
     auto target = mode == Mode::Edit ? hit(pt) : Hit{Part::Outside};
     if (target.part == Part::Toolbar) {
         auto action = strip.hit(pt.x, pt.y);
@@ -237,7 +241,7 @@ void Editor::press(POINT pt) {
     }
     if (target.part == Part::Outside) {
         original = bounds(selection);
-        mode = Mode::Select;
+        mode = mode == Mode::Aim && windowAt(windows, pt.x, pt.y) ? Mode::WindowPress : Mode::Select;
     } else if (target.part == Part::Crop) {
         original = bounds(selection);
         mode = Mode::Crop;
@@ -248,12 +252,28 @@ void Editor::press(POINT pt) {
     } else mode = Mode::Add;
     handle = target.edges;
     pending.reset();
-    anchor = cursor = pt;
+    anchor = pt;
     SetCapture(hwnd);
     change();
 }
 
+// Once the pointer crosses the threshold, moving back over the anchor must
+// never snap a freehand selection back to an entire window.
+void Editor::updateSelection(POINT pt) {
+    if (mode == Mode::WindowPress) {
+        if (!startsDrag(pt.x-anchor.x, pt.y-anchor.y, px(4))) return;
+        mode = Mode::Select;
+    }
+    selection = dragged(anchor, pt, screen);
+}
+
 void Editor::move(POINT pt) {
+    if (mode == Mode::Aim) {
+        auto previous = windowAt(windows, cursor.x, cursor.y);
+        cursor = pt;
+        if (previous != windowAt(windows, pt.x, pt.y)) change();
+        return;
+    }
     if (mode == Mode::Edit) {
         auto previous = hit(cursor), next = hit(pt);
         bool refresh = strip.hit(cursor.x,cursor.y) != strip.hit(pt.x,pt.y) ||
@@ -265,9 +285,13 @@ void Editor::move(POINT pt) {
     }
     if (!dragging()) return;
     cursor = pt;
-    if (mode == Mode::Select) selection = dragged(anchor, cursor, screen);
+    if (mode == Mode::Select || mode == Mode::WindowPress) updateSelection(pt);
     else if (mode == Mode::Crop) selection = adjusted(cursor);
     change();
+}
+
+void Editor::leave() {
+    if (mode == Mode::Aim) move({-1, -1});
 }
 
 void Editor::cancelDrag() {
@@ -280,8 +304,12 @@ void Editor::cancelDrag() {
 void Editor::release(POINT pt) {
     if (!dragging()) return;
     cursor = pt;
-    if (mode == Mode::Select) {
-        selection = dragged(anchor, pt, screen);
+    if (mode == Mode::Select || mode == Mode::WindowPress) {
+        updateSelection(pt);
+        if (mode == Mode::WindowPress) {
+            if (auto window = windowAt(windows, anchor.x, anchor.y)) selection = edges(*window);
+            mode = Mode::Select;
+        }
         if (selection.right-selection.left < 3 || selection.bottom-selection.top < 3) {
             selection = edges(original);
         }
@@ -417,7 +445,11 @@ void Editor::paint(HDC target) {
                              0, 0, CLEARTYPE_QUALITY, 0, ui::font());
     auto old = SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
-    auto crop = selection;
+    const bool aiming = mode == Mode::Aim || mode == Mode::WindowPress;
+    auto p = mode == Mode::Aim ? cursor : anchor;
+    auto window = aiming ? windowAt(windows, p.x, p.y) : nullptr;
+    // Preview the same mask pixels as an actual crop, without enabling export.
+    auto crop = window ? edges(*window) : selection;
     if (!IsRectEmpty(&crop)) {
         auto w = crop.right-crop.left, h = crop.bottom-crop.top;
         BitBlt(dc, crop.left, crop.top, w, h, frame->image.dc, crop.left, crop.top, SRCCOPY);
@@ -457,7 +489,7 @@ void Editor::paint(HDC target) {
             }
         }
         auto rim = crop;
-        InflateRect(&rim, px(2), px(2));
+        if (!aiming) InflateRect(&rim, px(2), px(2));
         outline(dc, rim, px(2), accent);
         if (mode == Mode::Edit || mode == Mode::Crop) {
             int radius = px(4);
@@ -483,11 +515,21 @@ void Editor::paint(HDC target) {
         }
     }
 
-    if (mode == Mode::Aim) {
-        int w = px(312), x = (screen.right-w)/2;
-        RECT hint{x,px(18),x+w,px(50)};
+    if (aiming) {
+        std::wstring text = windows.empty() ? ui::aim() : ui::aimWindow();
+        if (window) text = std::to_wstring(window->w) + L" × " + std::to_wstring(window->h) + L"   ·   " + text;
+        SIZE measure{};
+        GetTextExtentPoint32W(dc, text.c_str(), int(text.size()), &measure);
+        const int w = std::min(int(screen.right), int(measure.cx)+px(32)), h = px(32);
+        int x = (screen.right-w)/2, y = px(18);
+        if (window) {
+            x = std::clamp(window->x+(window->w-w)/2, 0, int(screen.right)-w);
+            if (crop.top >= h+px(16)) y = crop.top-h-px(8);
+            else if (crop.bottom+h+px(16) <= screen.bottom) y = crop.bottom+px(8);
+        }
+        RECT hint{x,y,x+w,y+h};
         roundBox(dc, hint, px(16), dark);
-        label(dc, hint, ui::aim(), white);
+        label(dc, hint, text, white);
     } else if (mode == Mode::Edit) drawToolbar(dc);
     SelectObject(dc, old);
     DeleteObject(font);

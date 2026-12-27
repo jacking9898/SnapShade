@@ -297,6 +297,8 @@ void FinishRecognizer(void) {
 @implementation ShadeCanvas {
     std::shared_ptr<Frame> _frame;
     NSRect _imageBox, _selection, _toolbar;
+    NSArray<NSValue *> *_windowTargets;
+    NSRect _windowPreview;
     NSPoint _start, _end;
     BOOL _done, _failed;
     Hit _drag, _hover;
@@ -463,16 +465,48 @@ void FinishRecognizer(void) {
     [self setNeedsDisplayInRect:_toolbar];
 }
 
+// Hovering never commits a crop. Mouse-down latches the target even if a
+// small amount of pointer jitter then takes the cursor over another window.
+- (void)previewWindowAt:(NSPoint)p {
+    if (!NSIsEmptyRect(_selection) || !_windowTargets.count) return;
+    NSRect next = NSZeroRect;
+    for (NSValue *value in _windowTargets) {
+        NSRect window = value.rectValue;
+        if (!NSMouseInRect(p, window, YES)) continue;
+        next = [self points:[self pixels:window]];
+        break;
+    }
+    if (!NSEqualRects(_windowPreview, next)) {
+        _windowPreview = next;
+        self.needsDisplay = YES;
+    }
+}
+
+- (void)setWindowTargets:(NSArray<NSValue *> *)targets initialPointer:(NSPoint)pointer {
+    _windowTargets = [targets copy];
+    _windowPreview = NSZeroRect;
+    [self previewWindowAt:pointer];
+    self.needsDisplay = YES;
+}
+
 - (void)mouseMoved:(NSEvent *)event {
     if (_drag.action != Action::none) return;
-    Hit hit = [self hitAt:[self convertPoint:event.locationInWindow fromView:nil]];
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    [self previewWindowAt:point];
+    Hit hit = [self hitAt:point];
     [self updateHover:hit];
     if (self.window.isVisible) [cursorFor(hit, false) set];
 }
 
 - (void)cursorUpdate:(NSEvent *)event { [self mouseMoved:event]; }
 - (void)mouseEntered:(NSEvent *)event { [self mouseMoved:event]; }
-- (void)mouseExited:(NSEvent *)event { [self updateHover:Hit{}]; }
+- (void)mouseExited:(NSEvent *)event {
+    if (_drag.action == Action::none && !NSIsEmptyRect(_windowPreview)) {
+        _windowPreview = NSZeroRect;
+        self.needsDisplay = YES;
+    }
+    [self updateHover:Hit{}];
+}
 
 // View, selection and model share a top-left origin. Round once in physical
 // pixels, so the exported crop and the preview use the same mask boundaries.
@@ -536,6 +570,7 @@ void FinishRecognizer(void) {
 }
 
 - (NSRect)region {
+    if (!NSIsEmptyRect(_windowPreview)) return _windowPreview;
     if (_drag.action == Action::crop) return [self points:[self adjustedPixels]];
     if (_drag.action == Action::select) {
         NSRect box = span(_start, _end);
@@ -618,7 +653,7 @@ void FinishRecognizer(void) {
     [[ink() colorWithAlphaComponent:.54] setFill];
     [outside fill];
     if (NSIsEmptyRect(region)) {
-        NSString *instruction = editorText(@"hint.select");
+        NSString *instruction = editorText(_windowTargets.count ? @"hint.window" : @"hint.select");
         CGFloat width = MIN(NSWidth(self.bounds)-16, MAX(410., 118+labelWidth(instruction, 13)));
         NSRect box = NSMakeRect(round(NSMidX(self.bounds)-width/2), 52, width, 44);
         badge(box, 12);
@@ -657,6 +692,27 @@ void FinishRecognizer(void) {
         if (!CGRectIsEmpty(draft)) cover(ctx, nil, [self points:draft], draft.size, true);
     }
     [NSGraphicsContext restoreGraphicsState];
+
+    if (!NSIsEmptyRect(_windowPreview)) {
+        NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(region, 1, 1)];
+        outline.lineWidth = 2;
+        [mint() setStroke];
+        [outline stroke];
+        NSString *size = [NSString stringWithFormat:@"%.0f × %.0f", px.size.width, px.size.height];
+        NSString *hint = editorText(@"hint.window");
+        CGFloat left = labelWidth(size, 13)+28;
+        CGFloat width = MIN(NSWidth(self.bounds)-16, left+labelWidth(hint, 13)+28);
+        CGFloat x = std::clamp(round(NSMidX(region)-width/2), 8., NSWidth(self.bounds)-width-8);
+        CGFloat y = NSMinY(region)-46;
+        if (y < 8) y = NSMaxY(region)+46 <= NSHeight(self.bounds)-8 ? NSMaxY(region)+8 : 16;
+        NSRect box = NSMakeRect(x, y, width, 38);
+        badge(box, 10);
+        label(size, NSMakeRect(x, y, left, 38), mint(), 13);
+        [[NSColor colorWithWhite:1 alpha:.24] setFill];
+        NSRectFill(NSMakeRect(x+left, y+11, 1, 16));
+        label(hint, NSMakeRect(x+left+10, y, width-left-20, 38), quiet(), 13);
+        return;
+    }
 
     [mint() setStroke];
     [NSBezierPath strokeRect:NSInsetRect(region, -.5, -.5)];
@@ -725,7 +781,9 @@ void FinishRecognizer(void) {
 - (void)mouseDown:(NSEvent *)event {
     if (_drag.action != Action::none) return;
     if (event.modifierFlags & NSEventModifierFlagControl) { [self rightMouseDown:event]; return; }
-    _drag = [self hitAt:[self convertPoint:event.locationInWindow fromView:nil]];
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    [self previewWindowAt:point];
+    _drag = [self hitAt:point];
     if (_drag.action == Action::none) return;
     [self.window makeFirstResponder:self];
     _pending = Output::none;
@@ -734,22 +792,31 @@ void FinishRecognizer(void) {
     [self refresh];
 }
 
+- (void)updateDragEnd:(NSEvent *)event {
+    _end = [self location:event];
+    // Once a drag starts it stays freeform, even on a return to the start.
+    if (_drag.action == Action::select &&
+        (fabs(_end.x - _start.x) >= 4 || fabs(_end.y - _start.y) >= 4))
+        _windowPreview = NSZeroRect;
+}
+
 - (void)mouseDragged:(NSEvent *)event {
     if (_drag.action == Action::none) return;
     // Clear the previous footprint when shrinking a mask or reversing.
     [self invalidateDraft];
-    _end = [self location:event];
+    [self updateDragEnd:event];
     [self invalidateDraft];
 }
 
 - (void)changeSelection:(NSRect)rect {
     if (!NSIsEmptyRect(_selection) && !NSEqualRects(rect, _selection)) _history.emplace_back(_selection);
+    _windowPreview = NSZeroRect;
     _selection = rect;
 }
 
 - (void)mouseUp:(NSEvent *)event {
     if (_drag.action == Action::none) return;
-    _end = [self location:event];
+    [self updateDragEnd:event];
     if (_drag.cropping()) {
         NSRect region = [self region];
         if (!NSIsEmptyRect(region)) [self changeSelection:region];
@@ -785,6 +852,8 @@ void FinishRecognizer(void) {
     _pending = Output::none;
     _hover = {};
     [self changeSelection:NSZeroRect];
+    if (self.window.isVisible)
+        [self previewWindowAt:[self convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil]];
     [self.window makeFirstResponder:self];
     [self refresh];
 }
@@ -795,6 +864,7 @@ void FinishRecognizer(void) {
     _hover = {};
     if (!_history.empty()) {
         if (auto previous = std::get_if<NSRect>(&_history.back())) {
+            _windowPreview = NSZeroRect;
             _selection = *previous;
         } else {
             const Edit &edit = std::get<Edit>(_history.back());

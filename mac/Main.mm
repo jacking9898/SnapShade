@@ -5,6 +5,7 @@
 #import "LoginItem.h"
 #import "Localization.h"
 #import "MenuIcon.h"
+#import "WindowTargets.h"
 
 static NSScreen *currentScreen() {
     NSPoint cursor = NSEvent.mouseLocation;
@@ -200,6 +201,12 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
     _panel.level = NSScreenSaverWindowLevel;
     _panel.contentView = canvas;
     [canvas scan];
+    if (!_demo) {
+        NSArray<NSValue *> *targets = ShadeWindowTargets(screen);
+        NSPoint cursor = [_panel convertPointFromScreen:NSEvent.mouseLocation];
+        [canvas setWindowTargets:targets initialPointer:[canvas convertPoint:cursor fromView:nil]];
+        _panel.acceptsMouseMovedEvents = YES;
+    }
     [_panel makeKeyAndOrderFront:nil];
     [_panel makeFirstResponder:canvas];
 }

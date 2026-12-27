@@ -10,6 +10,8 @@ void FinishRecognizer(void);
 
 @interface ShadeCanvas : NSView
 - (instancetype)initWithImage:(CGImageRef)image frame:(NSRect)frame;
+// Frozen front-to-back bounds in the canvas's top-left coordinate system.
+- (void)setWindowTargets:(NSArray<NSValue *> *)targets initialPointer:(NSPoint)pointer;
 - (void)scan;
 @property(nonatomic, copy) void (^onExit)(void);
 @end

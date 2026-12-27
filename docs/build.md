@@ -21,14 +21,16 @@
 ./scripts/test.sh 10
 ./mac/tests/tensors.sh
 ./mac/tests/latency.sh 32 --memory
-./mac/tests/run.sh "$PWD/dist/Patterns-0.1.11.png" "$PWD/dist/Editor-0.1.11"
+./mac/tests/run.sh "$PWD/dist/Patterns-0.1.12.png" "$PWD/dist/Editor-0.1.12"
 ./mac/tests/latency.sh 10 150
 ./build/macui/latency 10 300
-./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/sample-2x.png" "$PWD/dist/Preview-0.1.11.png"
-./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/card-1.png" "$PWD/dist/Card-0.1.11-1.png"
+./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/sample-2x.png" "$PWD/dist/Preview-0.1.12.png"
+./dist/mac/SnapShade.app/Contents/MacOS/SnapShade --preview "$PWD/build/card-1.png" "$PWD/dist/Card-0.1.12-1.png"
 ```
 
-离屏测试需要 macOS 窗口服务。`mac/tests/run.sh` 使用模拟的选屏回调检查直接截图、临时选屏、取消、异常和权限失效等流程，不触发真实桌面读取。把最后一条命令中的 `--preview` 和两个路径改为 `--demo "$PWD/build/sample-2x.png"` 即可在合成图上交互试用。测试样例不使用个人数据。
+离屏测试需要 macOS 窗口服务。`mac/tests/run.sh` 使用模拟的选屏回调检查直接截图、临时选屏、取消、异常和权限失效等流程，不触发真实桌面读取。上面的测试命令还会生成 `dist/Editor-0.1.12-window.png` 和 `dist/Editor-0.1.12-direct.png`，分别展示窗口高亮与选中后的编辑状态。
+
+把最后一条命令中的 `--preview` 和两个路径改为 `--demo "$PWD/build/sample-2x.png"` 即可在合成图上交互试用。演示模式只支持自由框选，不会读取真实窗口列表。
 
 ## 单独构建 Mac 精简版
 

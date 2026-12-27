@@ -3,6 +3,34 @@
 
 using namespace win;
 
+void testWindowSelection() {
+    // Left display, offset above the primary one. Coordinates are already
+    // physical pixels, including on a scaled monitor.
+    snap::Rect monitor{-2560,-180,2560,1440};
+    std::vector<snap::Rect> windows{
+        localWindow(monitor, -2240,60,-1440,760),
+        localWindow(monitor, -2000,0,240,1900),
+        localWindow(monitor, -3000,-500,-2400,80)
+    };
+    auto clipped = windows[1];
+    assert(clipped.x == 560 && clipped.y == 180 && clipped.w == 2000 && clipped.h == 1260);
+    assert(windows[2].x == 0 && windows[2].y == 0 && windows[2].w == 160 && windows[2].h == 260);
+    assert(!localWindow(monitor, 0,0,1024,768).w);
+    assert(!localWindow(monitor, -2,0,1024,768).w); // no unusably thin crops
+    assert(windowAt(windows, 650,400) == &windows[0]); // overlap: frontmost wins
+    assert(windowAt(windows, 1120,400) == &windows[1]); // exclusive right edge
+    assert(windowAt(windows, 0,0) == &windows[2]);
+    assert(!windowAt(windows, 300,300)); // desktop
+    assert(!windowAt(windows, -1,-1)); // left the captured monitor
+    assert(!windowAt({}, 300,300)); // no enumeration results
+    for (int threshold : {4,5,6,8}) {
+        assert(!startsDrag(0,0,threshold));
+        assert(!startsDrag(1-threshold,threshold-1,threshold));
+        assert(startsDrag(threshold,0,threshold));
+        assert(startsDrag(0,-threshold,threshold));
+    }
+}
+
 void testToolbar() {
     ToolStrip strip;
     for (int width : {320, 480, 576, 1280, 3840}) {
@@ -110,6 +138,7 @@ void testAdjustment() {
 }
 
 int main() {
+    testWindowSelection();
     testToolbar();
     testCrop();
     testAdjustment();

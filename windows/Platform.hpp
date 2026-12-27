@@ -38,6 +38,7 @@ struct Frame {
 };
 
 std::shared_ptr<Frame> freeze(RECT monitor);
+std::vector<snap::Rect> windowFrames(RECT monitor);
 enum class Export { Copy, Save };
 enum class Outcome { Done, Canceled, Failed };
 Outcome exportRegion(HWND owner, Export action, const Surface& image,

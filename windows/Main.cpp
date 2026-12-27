@@ -159,7 +159,13 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         case WM_ACTIVATEAPP:
             if (!w) editor->stop();
             return 0;
-        case WM_MOUSEMOVE: editor->move(pt); return 0;
+        case WM_MOUSEMOVE: {
+            TRACKMOUSEEVENT track{sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&track);
+            editor->move(pt);
+            return 0;
+        }
+        case WM_MOUSELEAVE: editor->leave(); return 0;
         case WM_LBUTTONDOWN: editor->press(pt); return 0;
         case WM_LBUTTONUP: editor->release(pt); return 0;
         case WM_RBUTTONUP:

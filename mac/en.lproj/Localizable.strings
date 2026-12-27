@@ -25,7 +25,7 @@
 "help.noShortcutTitle" = "Start a capture from the menu bar";
 "help.intro" = "You can also click the cat in the menu bar and choose Capture Area.";
 "help.noShortcutIntro" = "The ⌥A shortcut is unavailable. Click the cat in the menu bar and choose Capture Area.";
-"help.instructions" = "If prompted, choose a screen. SnapShade processes screenshots on this Mac and never uploads them.\n\nDrag to select an area or press ⌘A for the whole screen. Drag an edge or corner to resize the selection, or the size label to move it.\n\nDrag in an empty area to add a mask. Drag a cat to move it or its edges to resize it. Right-click to remove it. Press ⌘Z to undo.\n\nCheck for missed details before sharing. Press Return to copy, ⌘S to save, or Esc to cancel.";
+"help.instructions" = "If prompted, choose a screen. SnapShade processes screenshots on this Mac and never uploads them.\n\nClick a highlighted window or drag to select an area. Press R to reselect or ⌘A for the whole screen. Drag an edge or corner to resize the selection, or the size label to move it.\n\nDrag in an empty area to add a mask. Drag a cat to move it or its edges to resize it. Right-click to remove it. Press ⌘Z to undo.\n\nCheck for missed details before sharing. Press Return to copy, ⌘S to save, or Esc to cancel.";
 "help.start" = "Start Capture";
 
 "permission.title" = "Direct capture permission";

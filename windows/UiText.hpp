@@ -63,15 +63,15 @@ inline constexpr Text shortcutAction{L" to capture and redact", L"，截图并�
 inline constexpr Text shortcutBusy{L"The default shortcut is already in use.\n", L"默认快捷键已被占用。\n", L"預設快速鍵已被占用。\n"};
 inline constexpr Text instructions{
     L"Click the tray icon to capture or right-click it for the menu. Detection runs on your PC and may miss details. Check the image before sharing.\n\n"
-    L"Drag to select an area or press Ctrl + A for the full screen. Drag the edges to resize or the size label to move the selection.\n\n"
+    L"Click a highlighted window, drag to select an area, or press Ctrl + A for the full screen. Drag the edges to resize or the size label to move the selection.\n\n"
     L"Drag on empty space to add a mask. Drag a cat to move it or its edges to resize. Right-click a cat to remove it. Press Ctrl + Z or click Undo to restore it.\n\n"
     L"Enter copies, Ctrl + S saves, Tab moves the toolbar, and Esc cancels.",
     L"左键点击托盘图标也可截图，右键打开菜单。识别仅在本机进行，可能遗漏，请检查后再导出。\n\n"
-    L"拖动框选，Ctrl + A 全屏。拖动外框边角调整范围，拖尺寸标签移动选区。\n\n"
+    L"单击高亮的窗口选中整窗，拖动自由框选，Ctrl + A 全屏。拖动外框边角调整范围，拖尺寸标签移动选区。\n\n"
     L"在选区空白处拖动补遮。拖小黑移动，拖边角缩放。右键点小黑删除遮挡，按 Ctrl + Z 或点击撤销可恢复。\n\n"
     L"回车复制，Ctrl + S 保存，Tab 移动工具栏，Esc 取消。",
     L"按一下系統匣圖示也可截圖，按右鍵開啟選單。辨識只在本機進行，可能有遺漏，請確認後再匯出。\n\n"
-    L"拖曳以選取範圍，按 Ctrl + A 選取全螢幕。拖曳外框邊角可調整範圍，拖曳尺寸標籤可移動選取範圍。\n\n"
+    L"按一下反白的視窗即可選取整個視窗，拖曳可自由框選，按 Ctrl + A 選取全螢幕。拖曳外框邊角可調整範圍，拖曳尺寸標籤可移動選取範圍。\n\n"
     L"在空白處拖曳可新增遮罩。拖曳小黑可移動遮罩，拖曳邊角可調整大小。在小黑上按右鍵可移除遮罩，按 Ctrl + Z 或點選「復原」可還原。\n\n"
     L"按 Enter 複製，Ctrl + S 儲存，Tab 移動工具列，Esc 取消。"};
 inline constexpr Text start{L"Start capture", L"开始截图", L"開始截圖"};
@@ -102,4 +102,7 @@ inline constexpr Text buttons[]{
 inline constexpr Text aim{L"Drag to select  ·  Ctrl + A All  ·  Esc Cancel",
                           L"拖动框选   ·   Ctrl + A 全屏   ·   Esc 取消",
                           L"拖曳選取   ·   Ctrl + A 全螢幕   ·   Esc 取消"};
+inline constexpr Text aimWindow{L"Click a window  ·  Drag to select  ·  Esc Cancel",
+                                L"单击选窗口   ·   拖动框选   ·   Esc 取消",
+                                L"點選視窗   ·   拖曳框選   ·   Esc 取消"};
 } // namespace win::ui
