@@ -113,7 +113,7 @@ cp -R licenses "$contents/Resources/"
 plutil -lint "$contents/Info.plist"
 clang++ -std=c++17 -mmacosx-version-min=14.0 -arch arm64 -O3 -fobjc-arc -fvisibility=hidden \
     -Wall -Wextra -Isrc -isystem vendor/ort/include mac/*.mm src/*.cpp \
-    -framework Cocoa -framework Carbon -framework CoreGraphics -framework ImageIO \
+    -framework Cocoa -framework Carbon -framework CoreGraphics -framework ImageIO -framework Security \
     -framework ScreenCaptureKit -framework UniformTypeIdentifiers -framework ServiceManagement \
     "$lib" -Wl,-dead_strip,-rpath,@executable_path/../Frameworks \
     -o "$contents/MacOS/SnapShade"

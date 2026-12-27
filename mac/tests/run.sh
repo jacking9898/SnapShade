@@ -19,6 +19,9 @@ capture=$(test_bundle capture-tests)
 login=$(test_bundle login-item-tests)
 language=$(test_bundle language-tests)
 clang++ -fobjc-arc -std=c++17 -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
+    -framework Foundation mac/Release.mm mac/tests/ReleaseTests.mm -o "$TMPDIR/release-tests"
+"$TMPDIR/release-tests"
+clang++ -fobjc-arc -std=c++17 -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
     -framework Cocoa -framework CoreGraphics mac/WindowTargets.mm mac/tests/WindowTargetsTests.mm \
     -o "$TMPDIR/window-targets-tests"
 "$TMPDIR/window-targets-tests"

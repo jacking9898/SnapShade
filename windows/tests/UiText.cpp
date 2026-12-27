@@ -54,7 +54,13 @@ int main() {
     assert(std::wstring(capture(languageFor(0x0804))) == L"截取区域");
     assert(std::wstring(capture(languageFor(0x0c04))) == L"擷取範圍");
     assert(std::wstring(capture(languageFor(0x0411))) == L"Capture area");
+    assert(std::wstring(checkUpdate(Language::English)) == L"Check for Updates…");
+    assert(std::wstring(checkUpdate(Language::Simplified)) == L"检查更新…");
+    assert(std::wstring(checkUpdate(Language::Traditional)) == L"檢查更新…");
     for (auto lang : {Language::English, Language::Simplified, Language::Traditional}) {
+        for (auto message : {checking, cancelCheck, cancelDownload, canceling, upToDate, installUpdate,
+                             portableUpdate, networkError, invalidUpdate, storeError, launchError})
+            assert(*message(lang));
         for (const auto& button : buttons) assert(*button(lang));
         assert(std::wstring(instructions(lang)).find(L"Ctrl + Z") != std::wstring::npos);
         assert(std::wstring(aim(lang)).find(L"Esc") != std::wstring::npos);

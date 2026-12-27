@@ -14,6 +14,8 @@ clang++ "${flags[@]}" windows/tests/EditorLayout.cpp -o build/win-layout-test
 build/win-layout-test
 clang++ "${flags[@]}" windows/tests/UiText.cpp -o build/win-ui-text-test
 build/win-ui-text-test
+clang++ "${flags[@]}" windows/tests/UpdatePolicy.cpp -o build/win-update-test
+build/win-update-test
 ln -sf ../vendor/ort/osx-arm64/libonnxruntime.dylib build/libonnxruntime.1.24.4.dylib
 clang++ "${flags[@]}" -fobjc-arc tests/recognition.mm src/*.cpp -Lvendor/ort/osx-arm64 -lonnxruntime \
     -Wl,-rpath,@executable_path -framework Cocoa -o build/recognition

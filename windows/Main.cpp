@@ -1,5 +1,6 @@
 #include "Editor.hpp"
 #include "UiText.hpp"
+#include "Update.hpp"
 #include <windowsx.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -64,6 +65,7 @@ void help(HWND hwnd) {
 void trayMenu(HWND hwnd) {
     constexpr int firstLanguage = 4;
     constexpr int languageCount = ARRAYSIZE(ui::languageOptions);
+    constexpr int update = firstLanguage + languageCount;
     HMENU menu = CreatePopupMenu();
     std::wstring item = std::wstring(ui::capture()) + L"\t" + shortcut;
     AppendMenuW(menu, MF_STRING, 1, item.c_str());
@@ -77,6 +79,7 @@ void trayMenu(HWND hwnd) {
             DestroyMenu(languages);
     }
     AppendMenuW(menu, MF_STRING, 2, ui::help());
+    AppendMenuW(menu, MF_STRING, update, win::updates::menuLabel().c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 3, ui::exit());
     SetMenuDefaultItem(menu, 1, FALSE);
@@ -90,6 +93,7 @@ void trayMenu(HWND hwnd) {
     if (choice == 1) SetTimer(hwnd, trayDelay, 120, nullptr);
     if (choice == 2) help(hwnd);
     if (choice == 3) DestroyWindow(hwnd);
+    if (choice == update) win::updates::checkOrCancel(hwnd, tray);
     if (choice >= firstLanguage && choice < firstLanguage + languageCount) {
         if (ui::setLanguagePreference(ui::languageOptions[choice - firstLanguage])) {
             updateTrayTip();
@@ -104,6 +108,7 @@ void trayMenu(HWND hwnd) {
 
 LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_DESTROY) {
+        win::updates::cancel();
         UnregisterHotKey(hwnd, hotkeyId);
         Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);
@@ -117,11 +122,24 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     switch (message) {
     case trayClick:
         if (dialogOpen || editor->active()) return 0;
-        if (LOWORD(l) == WM_CONTEXTMENU) trayMenu(hwnd);
+        if (LOWORD(l) == WM_CONTEXTMENU) {
+            dialogOpen = true;
+            trayMenu(hwnd);
+            dialogOpen = false;
+        }
         else if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT)
             SetTimer(hwnd, trayDelay, 120, nullptr);
         return 0;
     case WM_TIMER:
+        if (w == win::updates::timer) {
+            // A modal prompt would steal focus and cancel an active capture.
+            if (!dialogOpen && !editor->active()) {
+                dialogOpen = true;
+                win::updates::poll(hwnd);
+                dialogOpen = false;
+            }
+            return 0;
+        }
         if (w != trayDelay) return 0;
         KillTimer(hwnd, trayDelay);
         [[fallthrough]];

@@ -56,10 +56,13 @@ int main(int argc, char **argv) {
         if ([phase isEqual:@"choose"]) {
             [target check:@"system" title:@"Language" system:@"Follow System" capture:@"Capture Area" copy:@"Copy"];
             [target choose:@"zh-Hant"];
+            assert([ShadeText(@"menu.update") isEqual:@"檢查更新…"]);
             [target check:@"zh-Hant" title:@"語言" system:@"跟隨系統" capture:@"擷取範圍" copy:@"複製"];
             [target choose:@"en"];
+            assert([ShadeText(@"menu.update") isEqual:@"Check for Updates…"]);
             [target check:@"en" title:@"Language" system:@"Follow System" capture:@"Capture Area" copy:@"Copy"];
             [target choose:@"zh-Hans"];
+            assert([ShadeText(@"menu.update") isEqual:@"检查更新…"]);
             assert(!ShadeSelectLanguage(@"invalid"));
             [target check:@"zh-Hans" title:@"语言" system:@"跟随系统" capture:@"截取区域" copy:@"复制"];
         } else if ([phase isEqual:@"reopen"]) {

@@ -43,6 +43,35 @@ struct Text {
 inline constexpr Text trayTip{L"SnapShade · Offline redaction", L"SnapShade · 本地自动打码", L"SnapShade · 本機自動遮罩"};
 inline constexpr Text capture{L"Capture area", L"截取区域", L"擷取範圍"};
 inline constexpr Text help{L"How to use SnapShade", L"使用说明", L"使用說明"};
+inline constexpr Text checkUpdate{L"Check for Updates…", L"检查更新…", L"檢查更新…"};
+inline constexpr Text checking{
+    L"Checking GitHub for updates. Right-click this icon to cancel the check or download.",
+    L"正在从 GitHub 检查更新。右键点击托盘图标可取消检查或下载。",
+    L"正在從 GitHub 檢查更新。在系統匣圖示上按右鍵即可取消檢查或下載。"};
+inline constexpr Text cancelCheck{L"Cancel Update Check", L"取消检查更新", L"取消檢查更新"};
+inline constexpr Text cancelDownload{L"Cancel Download", L"取消下载", L"取消下載"};
+inline constexpr Text canceling{L"Canceling…", L"正在取消…", L"正在取消…"};
+inline constexpr Text upToDate{L"You're up to date.", L"已是最新版本。", L"已是最新版本。"};
+inline constexpr Text installUpdate{
+    L"Downloaded and verified. Quit SnapShade and start the update installer now?",
+    L"新版已下载并校验通过。现在退出 SnapShade 并启动安装程序吗？",
+    L"新版已下載並通過驗證。現在結束 SnapShade 並啟動安裝程式嗎？"};
+inline constexpr Text portableUpdate{
+    L"Portable ZIP downloaded and verified. Quit SnapShade, extract the entire ZIP to a new folder, then open SnapShade.exe.",
+    L"便携版已下载并校验通过。请退出 SnapShade，将压缩包完整解压到新目录，再打开 SnapShade.exe。",
+    L"免安裝版已下載並通過驗證。請結束 SnapShade，將壓縮檔完整解壓縮至新資料夾，再開啟 SnapShade.exe。"};
+inline constexpr Text networkError{
+    L"Could not reach GitHub or finish downloading. Please try again later.",
+    L"无法连接 GitHub 或下载未完成，请稍后重试。", L"無法連線至 GitHub 或下載未完成，請稍後再試。"};
+inline constexpr Text invalidUpdate{
+    L"No matching package could be verified. SnapShade has not been updated.",
+    L"未找到匹配的更新包或校验失败，已停止更新。", L"找不到相符的更新檔或驗證失敗，已停止更新。"};
+inline constexpr Text storeError{
+    L"Could not save the update. Check your Downloads folder and Windows security notifications.",
+    L"无法保存更新包，请检查下载目录和 Windows 安全通知。", L"無法儲存更新檔，請檢查下載資料夾和 Windows 安全性通知。"};
+inline constexpr Text launchError{
+    L"Setup could not start. SnapShade is still running.",
+    L"未能启动安装程序，SnapShade 仍在运行。", L"無法啟動安裝程式，SnapShade 仍在執行。"};
 inline constexpr Text languageTitle{L"Language", L"语言", L"語言"};
 inline constexpr Text followSystem{L"Follow System", L"跟随系统", L"跟隨系統"};
 inline constexpr Text languageError{

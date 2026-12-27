@@ -10,15 +10,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SnapShade-0.1.12-win-x64.zip"><strong>Win 免安装版</strong></a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-win-x64.zip"><strong>Win 免安装版</strong></a>
+</p>
+
+<p align="center">
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.13">v0.1.13</a> 新增「检查更新」 · 旧版请先手动升级一次 · <a href="#检查更新">如何更新</a></sub>
 </p>
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
 
 <p align="center">
-  <sub>macOS 版 v0.1.12 在这张模拟资料页上自动遮住了姓名、手机号、邮箱、地址和二维码。</sub>
+  <sub>这张模拟资料页中，姓名、手机号、邮箱、地址和二维码由 macOS 版自动遮挡。</sub>
 </p>
 
 ## 选窗口，还是只截一块？
@@ -74,9 +78,19 @@
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.12](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.12) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.12/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.13](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.13) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
+
+### 检查更新
+
+点 Mac 菜单栏的小黑猫，或右键单击 Windows 托盘图标，选择 **检查更新**。如果菜单里还没有这一项，请先从上方下载对应版本，退出旧版后再安装。
+
+只有主动检查时，更新器才会连接 GitHub Releases。发现更新的正式版后，它会自动下载对应平台的安装包，核对文件大小和 SHA-256。截图和识别内容不会发送给 GitHub。截图期间会推迟更新提示。
+
+- **Mac** 还会核对应用签名。点 **安装并重新启动** 即可更新。当前位置不可写时，可以另存 ZIP 后手动安装。
+- **Windows 安装版** 确认后打开安装向导，完成时可以直接重启 SnapShade。
+- **Windows 免安装版** 下载完成后会定位到 ZIP。退出旧版并完整解压，再启动新目录中的 `SnapShade.exe`。
 
 <details>
 <summary><strong>完整快捷键</strong></summary>

@@ -40,3 +40,25 @@
 "capture.missingScreen" = "所選的螢幕已中斷連接或無法辨識，請重新選擇螢幕。";
 "capture.failed" = "系統暫時無法擷取所選螢幕的畫面，請再試一次。";
 "capture.pickerFailed" = "無法開啟螢幕選擇器，請稍後再試。";
+
+"menu.update" = "檢查更新…";
+"update.checking" = "正在從 GitHub 檢查更新…";
+"update.downloading" = "正在下載 SnapShade %@ · %.0f%%";
+"update.verifying" = "正在驗證更新套件…";
+"update.current" = "目前沒有新版本";
+"update.version" = "目前版本 %@，GitHub 最新版本 %@。";
+"update.ready" = "新版本已下載";
+"update.details" = "要將 SnapShade 從 %@ 更新至 %@ 並重新啟動嗎？會保留現有偏好設定。";
+"update.install" = "安裝並重新啟動";
+"update.later" = "稍後再說";
+"update.failed" = "無法更新 SnapShade";
+"update.network" = "無法從 GitHub 取得更新，請檢查網路連線後再試。";
+"update.limit" = "GitHub 暫時限制了請求，請稍後再試。";
+"update.invalid" = "找不到對應的 Mac 安裝套件或檔案驗證失敗，已停止更新。";
+"update.signature" = "App 內容、版本或簽章未通過驗證，已保留原版本。";
+"update.manual" = "要儲存更新套件以便手動安裝嗎？";
+"update.readOnly" = "目前位置無法直接更新。請儲存 ZIP，結束 SnapShade 後解壓縮並取代 App。";
+"update.save" = "儲存 ZIP…";
+"update.writeFailed" = "無法儲存 ZIP，請檢查可用空間後再試。";
+"update.replaceFailed" = "取代或重新開啟 App 失敗，已保留原版本。";
+"update.restoreFailed" = "重新開啟與回復舊版都失敗了，請從 SnapShade 的 GitHub 發行頁重新安裝。";

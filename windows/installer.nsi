@@ -1,20 +1,21 @@
 Unicode true
 RequestExecutionLevel user
 Name "SnapShade"
-OutFile "..\dist\SnapShade-0.1.12-win-x64-setup.exe"
+OutFile "..\dist\SnapShade-0.1.13-win-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\SnapShade"
 SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 ManifestDPIAware true
-VIProductVersion 0.1.12.0
+VIProductVersion 0.1.13.0
 VIAddVersionKey ProductName "SnapShade"
 VIAddVersionKey FileDescription "SnapShade"
-VIAddVersionKey FileVersion "0.1.12"
+VIAddVersionKey FileVersion "0.1.13"
 VIAddVersionKey LegalCopyright "SnapShade"
 
 !include "MUI2.nsh"
 !include "WinVer.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 !define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\SnapShade"
 !define MUI_ICON "SnapShade.ico"
 !define MUI_UNICON "SnapShade.ico"
@@ -25,6 +26,7 @@ VIAddVersionKey LegalCopyright "SnapShade"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\SnapShade.exe"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_RUN_TEXT "$(OpenApp)"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW UpdateFinish
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -115,6 +117,14 @@ LangString MissingInstall ${LANG_TRADCHINESE} "找不到相符的安裝記錄，
     ${EndIf}
 !macroend
 
+; Only an explicitly requested in-app update defaults to reopening SnapShade.
+Function UpdateFinish
+    ${GetParameters} $0
+    ${If} $0 == "/UPDATE"
+        ${NSD_Check} $mui.FinishPage.Run
+    ${EndIf}
+FunctionEnd
+
 Function .onInit
     !insertmacro SelectLanguage
     ${IfNot} ${RunningX64}
@@ -143,7 +153,7 @@ Section "SnapShade"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\SnapShade.lnk" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "DisplayName" "SnapShade"
-    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.12"
+    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.13"
     WriteRegStr HKCU "${UninstallKey}" "DisplayIcon" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

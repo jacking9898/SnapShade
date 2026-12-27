@@ -40,3 +40,25 @@
 "capture.missingScreen" = "The selected screen is no longer available. Choose a screen again.";
 "capture.failed" = "Couldn’t capture the selected screen. Try again.";
 "capture.pickerFailed" = "Couldn’t open the screen picker. Try again later.";
+
+"menu.update" = "Check for Updates…";
+"update.checking" = "Checking GitHub for updates…";
+"update.downloading" = "Downloading SnapShade %@ · %.0f%%";
+"update.verifying" = "Verifying the update…";
+"update.current" = "No updates available";
+"update.version" = "Installed %@ · Latest on GitHub %@";
+"update.ready" = "Update ready to install";
+"update.details" = "Update SnapShade from %@ to %@ and restart? Your preferences will be kept.";
+"update.install" = "Install and Restart";
+"update.later" = "Not Now";
+"update.failed" = "Couldn’t update SnapShade";
+"update.network" = "Couldn’t reach the release on GitHub. Check your connection and try again.";
+"update.limit" = "GitHub limited this request. Please try again later.";
+"update.invalid" = "The Mac package is missing or failed verification. Nothing was installed.";
+"update.signature" = "The app contents, version or signing identity could not be verified. The installed app is unchanged.";
+"update.manual" = "Save the update for manual installation?";
+"update.readOnly" = "SnapShade can’t update in this location. Save the ZIP, quit SnapShade, then unzip it and replace the app.";
+"update.save" = "Save ZIP…";
+"update.writeFailed" = "Couldn’t save the ZIP. Check available space and try again.";
+"update.replaceFailed" = "Couldn’t replace or reopen the app. The previous version is still in place.";
+"update.restoreFailed" = "Couldn’t reopen or restore the app. Reinstall SnapShade from its GitHub release page.";

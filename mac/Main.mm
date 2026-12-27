@@ -5,6 +5,8 @@
 #import "LoginItem.h"
 #import "Localization.h"
 #import "MenuIcon.h"
+#import "UpdateController.h"
+#import "UpdatePackage.h"
 #import "WindowTargets.h"
 
 static NSScreen *currentScreen() {
@@ -43,7 +45,14 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
     EventHotKeyRef _hotkey;
     ShadePanel *_panel;
     ShadeCapture *_capture;
+    ShadeUpdateController *_update;
+    BOOL _restarting;
     BOOL _demo;
+}
+
+- (void)registerShortcut {
+    EventHotKeyID key = {'SnSh', 1};
+    RegisterEventHotKey(kVK_ANSI_A, optionKey, key, GetApplicationEventTarget(), 0, &_hotkey);
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -60,8 +69,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 
     EventTypeSpec type = {kEventClassKeyboard, kEventHotKeyPressed};
     if (InstallApplicationEventHandler(pressed, 1, &type, (__bridge void *)self, nullptr) == noErr) {
-        EventHotKeyID key = {'SnSh', 1};
-        RegisterEventHotKey(kVK_ANSI_A, optionKey, key, GetApplicationEventTarget(), 0, &_hotkey);
+        [self registerShortcut];
     }
     _status = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     _status.button.image = ShadeMenuIcon();
@@ -93,6 +101,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
     [menu addItem:ShadeLanguageMenuItem(self, @selector(selectLanguage:))];
     [menu addItemWithTitle:ShadeText(@"menu.permission") action:@selector(directAccess:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:ShadeText(@"menu.help") action:@selector(help:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:ShadeText(@"menu.update") action:@selector(checkUpdate:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:ShadeText(@"menu.quit") action:@selector(terminate:) keyEquivalent:@"q"];
     _status.menu = menu;
@@ -104,6 +113,53 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     RefreshLoginItem(_loginItem, SMAppService.mainAppService.status);
+}
+
+- (void)checkUpdate:(id)sender {
+    if (_capture || _panel || NSApp.modalWindow || _restarting) return;
+    if (_update) {
+        [_update show];
+        return;
+    }
+    _update = [ShadeUpdateController new];
+    [_update check:^(ShadeUpdatePackage *package) {
+        self->_update = nil;
+        if (package && !self->_capture && !self->_panel) [self restartWith:package];
+    }];
+}
+
+- (void)restartWith:(ShadeUpdatePackage *)package {
+    _restarting = YES;
+    NSURL *target = NSBundle.mainBundle.bundleURL;
+    if (![package install]) {
+        _restarting = NO;
+        ShadeUpdateError(@"update.replaceFailed");
+        return;
+    }
+    // Keep the old process available for rollback, but release its shortcut
+    // before the new instance registers Option+A.
+    if (_hotkey) UnregisterEventHotKey(_hotkey);
+    _hotkey = nullptr;
+    _status.button.enabled = NO;
+    NSWorkspaceOpenConfiguration *launch = NSWorkspaceOpenConfiguration.configuration;
+    launch.createsNewApplicationInstance = YES;
+    launch.activates = NO;
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:target configuration:launch
+        completionHandler:^(NSRunningApplication *app, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self->_restarting = NO;
+                if (app && !error && !app.terminated && app.processIdentifier != getpid()) {
+                    [package finish];
+                    [NSApp terminate:nil];
+                } else {
+                    BOOL restored = [package rollback];
+                    [self registerShortcut];
+                    [self refreshStatusMenu];
+                    self->_status.button.enabled = YES;
+                    ShadeUpdateError(restored ? @"update.replaceFailed" : @"update.restoreFailed");
+                }
+            });
+        }];
 }
 
 - (void)toggleLogin:(id)sender {
@@ -144,7 +200,8 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 }
 
 - (void)capture:(id)sender {
-    if (_capture || _panel || NSApp.modalWindow || _demo) return;
+    if (_capture || _panel || NSApp.modalWindow || _demo || _restarting) return;
+    _update.suspended = YES;
     _capture = [ShadeCapture new];
     NSScreen *screen = currentScreen();
     // Let the status menu close before freezing the screen or showing the picker.
@@ -161,6 +218,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
                 [NSApp activate];
                 [alert runModal];
             }
+            if (!self->_panel) self->_update.suspended = NO;
         }];
     });
 }
@@ -214,6 +272,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 - (void)endCapture {
     [_panel close];
     _panel = nil;
+    _update.suspended = NO;
     if (_demo) [NSApp terminate:nil];
 }
 
@@ -221,7 +280,12 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
     if (_panel) [self endCapture];
 }
 
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    return _restarting ? NSTerminateCancel : NSTerminateNow;
+}
+
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    [_update cancel];
     [_capture cancel];
     if (_hotkey) UnregisterEventHotKey(_hotkey);
     FinishRecognizer();
