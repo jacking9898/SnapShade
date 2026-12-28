@@ -1,5 +1,9 @@
+#include <cstring>
+#include <cassert>
 // Synthetic UI only. No access to the user's desktop or clipboard.
 #import <Cocoa/Cocoa.h>
+#include "CaptureTools.hpp"
+#include "ScrollCapture.hpp"
 #include "SnapShade.hpp"
 #include <algorithm>
 #include <chrono>
@@ -122,6 +126,23 @@ static int run(int scale, int iterations, bool dense) {
     for (auto r : plain) if (covered(r)) {
         printf("  plain field covered\n");
         ++missed;
+    }
+    // Feed real rasterized Chinese text through the stitching and local OCR
+    // pipeline. A manual mask must take effect without a second model run.
+    if (scale == 2 && !dense) {
+        const int page = h*3/4;
+        snap::ScrollCapture capture(w,page);
+        assert(capture.append(pixels.data(),w*4) == snap::Join::First);
+        assert(capture.append(pixels.data()+size_t(h-page)*w*4,w*4) == snap::Join::Added);
+        assert(capture.height() == h && std::memcmp(capture.data(),pixels.data(),pixels.size()) == 0);
+        auto doc = snap::scanCapture(capture.data(),w,h,w*4,true);
+        auto visible = snap::visibleText(doc.runs,{0,0,w,h},doc.boxes);
+        assert(!visible.empty() && visible.find("MacBook") != std::string::npos);
+        assert(visible.find("example.com") == std::string::npos);
+        assert(visible.find("4321") == std::string::npos);
+        doc.boxes.push_back({0,0,w,h});
+        assert(snap::visibleText(doc.runs,{0,0,w,h},doc.boxes).empty());
+        puts("Stitched local OCR and automatic / manual filtering passed");
     }
     if (missed) for (auto b : result.boxes)
         printf("  mask %d %d %d %d\n",b.x/scale,b.y/scale,b.w/scale,b.h/scale);

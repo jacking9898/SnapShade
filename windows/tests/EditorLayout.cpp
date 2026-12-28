@@ -1,4 +1,5 @@
 #include "../EditorLayout.hpp"
+#include "Annotation.hpp"
 #include <cassert>
 
 using namespace win;
@@ -137,7 +138,28 @@ void testAdjustment() {
     }
 }
 
+static void testAnnotations() {
+    snap::Annotation mark;
+    mark.kind = snap::Mark::Arrow;
+    mark.points = {{80, 50}};
+    mark.extend({80, 50});
+    assert(!mark.visible());
+    for (auto tip : {snap::Point{10,50}, {80,110}, {130,20}, {10,10}}) {
+        mark.extend(tip);
+        assert(mark.visible() && mark.points.size() == 2);
+        auto path = mark.arrow();
+        assert(std::abs(path[0].x-80) < 1e-6 && std::abs(path[0].y-50) < 1e-6);
+        assert(path[3].x == tip.x && path[3].y == tip.y);
+        for (auto p : path) assert(std::isfinite(p.x) && std::isfinite(p.y));
+    }
+    mark.kind = snap::Mark::Pen;
+    mark.extend({15,20});
+    mark.extend({15,20});
+    assert(mark.points.size() == 3);
+}
+
 int main() {
+    testAnnotations();
     testWindowSelection();
     testToolbar();
     testCrop();

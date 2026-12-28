@@ -1,4 +1,7 @@
 #include "Editor.hpp"
+#include <cstring>
+#include <cmath>
+#include <commctrl.h>
 #include "Pixels.hpp"
 #include "UiText.hpp"
 #include <cstdlib>
@@ -105,12 +108,19 @@ void Editor::start() {
 
 void Editor::stop() {
     if (inDialog) return;
+    closeScroll();
+    review.reset();
+    runs.clear();
     mode = Mode::Aim;
     if (GetCapture() == hwnd) ReleaseCapture();
     ShowWindow(hwnd, SW_HIDE);
     pending.reset();
     detector.submit(nullptr);
     windows.clear();
+    endText(false);
+    tool = snap::Mark::Mask;
+    draft = {};
+    marks.clear();
     masks.clear();
     undo.clear();
     canvas.reset();
@@ -121,9 +131,11 @@ void Editor::stop() {
 void Editor::finishDetection() {
     auto done = detector.receive();
     if (!active() || done.frame != frame) return;
+    runs = std::move(done.runs);
     if (done.ok) {
         for (auto r : done.boxes) {
             RECT box{r.x, r.y, r.x+r.w, r.y+r.h};
+            box = displayRect(box);
             if (IntersectRect(&box, &box, &screen)) masks.push_back({box});
         }
     }
@@ -134,8 +146,10 @@ void Editor::finishDetection() {
 }
 
 bool Editor::enabled(Tool action) const {
-    if (action == Tool::Undo) return !undo.empty();
-    if (action == Tool::Save || action == Tool::Copy) return state != State::Error;
+    if (action == Tool::Extract) return state == State::Ready;
+    if (review && (action == Tool::Scroll || action == Tool::Reselect)) return false;
+    if (action == Tool::Undo) return !undo.empty() || input;
+    if (action == Tool::Pin || action == Tool::Save || action == Tool::Copy) return state != State::Error;
     return action != Tool::None;
 }
 
@@ -144,7 +158,8 @@ void Editor::undoLast() {
     pending.reset();
     auto edit = undo.back();
     undo.pop_back();
-    if (!IsRectEmpty(&edit.previousCrop)) {
+    if (edit.annotation) marks.pop_back();
+    else if (!IsRectEmpty(&edit.previousCrop)) {
         selection = edit.previousCrop;
         mode = Mode::Edit;
     } else if (edit.previous) masks[edit.index] = *edit.previous;
@@ -154,13 +169,15 @@ void Editor::undoLast() {
 
 Editor::Hit Editor::hit(POINT pt, bool exactMask) const {
     if (contains(strip.bar, pt.x, pt.y)) return {Part::Toolbar};
-    if (contains(strip.meter, pt.x, pt.y)) return {Part::Crop};
+    if (review && !PtInRect(&viewport,pt)) return {Part::Toolbar};
+    if (!review && contains(strip.meter, pt.x, pt.y)) return {Part::Crop};
     // Resolve the crop first when a sticker touches an outside edge.
-    if (!exactMask) {
+    if (!review && !exactMask) {
         auto sides = handles(bounds(selection), pt.x, pt.y, px(5));
         if (sides) return {Part::Crop, sides};
     }
     if (!PtInRect(&selection, pt)) return {Part::Outside};
+    if (tool != snap::Mark::Mask) return {Part::Blank};
     Hit fallback{Part::Blank};
     for (size_t i = masks.size(); i-- > 0;) {
         RECT r;
@@ -205,6 +222,8 @@ const wchar_t* Editor::cursorName(POINT pt) const {
 }
 
 void Editor::rightClick(POINT pt) {
+    if (input) { endText(false); return; }
+    if (tool != snap::Mark::Mask && mode == Mode::Edit) return;
     if (dragging()) return;
     if (mode == Mode::Edit) {
         auto target = hit(pt, true);
@@ -222,14 +241,97 @@ void Editor::rightClick(POINT pt) {
     stop();
 }
 
+snap::Point Editor::markPoint(POINT pt) const {
+    return {double(std::clamp(pt.x,selection.left,selection.right-1)),
+            double(std::clamp(pt.y,selection.top,selection.bottom-1))};
+}
+
+void Editor::commitMark() {
+    if (draft.visible()) {
+        undo.push_back({marks.size(), {}, {}, true});
+        marks.push_back(std::move(draft));
+    }
+    draft = {};
+}
+
+namespace {
+LRESULT CALLBACK textProc(HWND input, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_CHAR && (wp == VK_ESCAPE || wp == VK_RETURN)) {
+        SendMessageW(GetParent(input), WM_KEYDOWN, wp, 0);
+        return 0;
+    }
+    if (msg == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0) {
+        if (wp == 'A') return SendMessageW(input, EM_SETSEL, 0, -1);
+        if (wp == 'S' || wp == 'P') {
+            SendMessageW(GetParent(input), WM_KEYDOWN, wp, 0);
+            return 0;
+        }
+    }
+    return DefSubclassProc(input, msg, wp, lp);
+}
+} // namespace
+
+void Editor::beginText(POINT pt) {
+    int x = std::min(pt.x, std::max(selection.left, selection.right-px(80)));
+    int y = std::min(pt.y, std::max(selection.top, selection.bottom-px(30)));
+    draft.points = {markPoint({x,y})};
+    input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_BORDER | ES_AUTOHSCROLL,
+        x, y, selection.right-x, std::min<LONG>(px(28),selection.bottom-y),
+        hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!input) {
+        draft = {};
+        return;
+    }
+    if (!SetWindowSubclass(input, textProc, 1, 0)) {
+        endText(false);
+        return;
+    }
+    textFont = CreateFontW(-int(draft.width*5),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+                            0,0,ANTIALIASED_QUALITY,0,ui::font());
+    SendMessageW(input,WM_SETFONT,reinterpret_cast<WPARAM>(textFont),TRUE);
+    ShowWindow(input,SW_SHOW);
+    SetFocus(input);
+    change();
+}
+
+void Editor::endText(bool commit) {
+    if (!input) return;
+    if (commit) {
+        std::wstring value(GetWindowTextLengthW(input)+1, L'\0');
+        value.resize(GetWindowTextW(input, value.data(), int(value.size())));
+        if (value.find_first_not_of(L" \t\r\n") != std::wstring::npos)
+            draft.text.assign(value.begin(),value.end());
+    }
+    DestroyWindow(input);
+    input = nullptr;
+    DeleteObject(textFont);
+    textFont = nullptr;
+    commitMark();
+    if (IsWindowVisible(hwnd)) SetFocus(hwnd);
+    change();
+}
+
 void Editor::press(POINT pt) {
     if (dragging()) return;
     cursor = pt;
     auto target = mode == Mode::Edit ? hit(pt) : Hit{Part::Outside};
+    if (input) {
+        endText(true);
+        if (target.part != Part::Toolbar) return;
+    }
     if (target.part == Part::Toolbar) {
         auto action = strip.hit(pt.x, pt.y);
         if (!enabled(action)) return;
+        if (action <= Tool::Text) {
+            pending.reset();
+            tool = static_cast<snap::Mark>(action);
+            change();
+            return;
+        }
         switch (action) {
+        case Tool::Scroll: beginScroll(); break;
+        case Tool::Extract: extractText(); break;
+        case Tool::Pin: exportSelection(Export::Pin); break;
         case Tool::Undo: undoLast(); break;
         case Tool::Reselect: key('R'); break;
         case Tool::Cancel: stop(); break;
@@ -249,7 +351,18 @@ void Editor::press(POINT pt) {
         editIndex = target.index;
         original = bounds(masks[editIndex].area);
         mode = Mode::Adjust;
-    } else mode = Mode::Add;
+    } else if (tool == snap::Mark::Mask) mode = Mode::Add;
+    else {
+        pending.reset();
+        draft.kind = tool;
+        draft.width = px(4);
+        draft.points = {markPoint(pt)};
+        if (tool == snap::Mark::Text) {
+            beginText(pt);
+            return;
+        }
+        mode = Mode::Add;
+    }
     handle = target.edges;
     pending.reset();
     anchor = pt;
@@ -287,15 +400,17 @@ void Editor::move(POINT pt) {
     cursor = pt;
     if (mode == Mode::Select || mode == Mode::WindowPress) updateSelection(pt);
     else if (mode == Mode::Crop) selection = adjusted(cursor);
+    else if (mode == Mode::Add && tool != snap::Mark::Mask) draft.extend(markPoint(cursor));
     change();
 }
 
 void Editor::leave() {
-    if (mode == Mode::Aim) move({-1, -1});
+    if (mode == Mode::Aim || mode == Mode::Edit) move({-1, -1});
 }
 
 void Editor::cancelDrag() {
     if (!dragging()) return;
+    draft = {};
     if (mode == Mode::Crop || mode == Mode::Select) selection = edges(original);
     mode = IsRectEmpty(&selection) ? Mode::Aim : Mode::Edit;
     change();
@@ -325,6 +440,10 @@ void Editor::release(POINT pt) {
             masks[editIndex].area = box;
         }
         mode = Mode::Edit;
+    } else if (tool != snap::Mark::Mask) {
+        draft.extend(markPoint(pt));
+        commitMark();
+        mode = Mode::Edit;
     } else {
         RECT box = manualMask(anchor, pt, selection, px(3));
         if (!IsRectEmpty(&box)) {
@@ -338,13 +457,19 @@ void Editor::release(POINT pt) {
 }
 
 void Editor::key(WPARAM vk) {
+    if (input) {
+        endText(vk != VK_ESCAPE);
+        if (vk == VK_ESCAPE || vk == VK_RETURN) return;
+    }
     bool ctrl = GetKeyState(VK_CONTROL) < 0;
     if (vk == VK_ESCAPE) { stop(); return; }
     if (dragging()) return;
+    if (review && (vk == 'R' || (ctrl && vk == 'A'))) return;
     if (ctrl && (vk == 'A' || vk == 'Z')) pending.reset();
     if (ctrl && vk == 'Z') {
         undoLast();
     } else if (vk == 'R') {
+        tool = snap::Mark::Mask;
         pending.reset();
         mode = Mode::Aim;
         if (!IsRectEmpty(&selection)) undo.push_back({0, {}, selection});
@@ -359,8 +484,85 @@ void Editor::key(WPARAM vk) {
     } else if (mode == Mode::Edit) {
         if (vk == VK_TAB) { alternate = !alternate; change(); }
         if (vk == VK_RETURN || (ctrl && vk == 'C')) exportSelection(Export::Copy);
+        if (ctrl && vk == 'T') extractText();
+        if (ctrl && vk == 'P') exportSelection(Export::Pin);
         if (ctrl && vk == 'S') exportSelection(Export::Save);
     }
+}
+
+RECT Editor::displayRect(RECT box) const {
+    if (!review) return box;
+    const auto& img = frame->image;
+    double x = double(viewport.right-viewport.left)/img.width;
+    double y = double(viewport.bottom-viewport.top)/img.height;
+    return {viewport.left+LONG(std::floor(box.left*x)), viewport.top+LONG(std::floor(box.top*y)),
+            viewport.left+LONG(std::ceil(box.right*x)), viewport.top+LONG(std::ceil(box.bottom*y))};
+}
+
+RECT Editor::sourceRect(RECT box) const {
+    if (!review) return box;
+    const auto& img = frame->image;
+    if (EqualRect(&box, &viewport)) return {0,0,img.width,img.height};
+    double x = double(img.width)/(viewport.right-viewport.left);
+    double y = double(img.height)/(viewport.bottom-viewport.top);
+    return {LONG(std::floor((box.left-viewport.left)*x)), LONG(std::floor((box.top-viewport.top)*y)),
+            LONG(std::ceil((box.right-viewport.left)*x)), LONG(std::ceil((box.bottom-viewport.top)*y))};
+}
+
+std::vector<Mask> Editor::sourceMasks() const {
+    auto result = masks;
+    for (auto& mask : result) mask.area = sourceRect(mask.area);
+    return result;
+}
+
+void Editor::extractText() {
+    if (state != State::Ready || inDialog || mode != Mode::Edit) return;
+    pending.reset();
+    std::vector<snap::Rect> hidden;
+    for (const auto& mask : sourceMasks())
+        if (mask.enabled) hidden.push_back(bounds(mask.area));
+    auto text = snap::visibleText(runs,bounds(sourceRect(selection)),hidden);
+    int count = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),int(text.size()),nullptr,0);
+    inDialog = true;
+    if (count <= 0) {
+        MessageBoxW(hwnd,ui::textEmpty(),L"SnapShade",MB_OK | MB_ICONINFORMATION);
+    } else {
+        std::wstring value(count,L'\0');
+        MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),int(text.size()),value.data(),count);
+        TASKDIALOGCONFIG dialog{};
+        dialog.cbSize = sizeof(dialog);
+        dialog.hwndParent = hwnd;
+        dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+        dialog.dwCommonButtons = TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON;
+        dialog.pszWindowTitle = L"SnapShade";
+        dialog.pszMainInstruction = ui::textReview();
+        dialog.pszContent = value.c_str();
+        dialog.cxWidth = 330;
+        int answer = 0;
+        if (SUCCEEDED(TaskDialogIndirect(&dialog,&answer,nullptr,nullptr)) && answer == IDOK) {
+            bool ok = false;
+            size_t bytes = (value.size()+1)*sizeof(wchar_t);
+            HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE,bytes);
+            if (auto dest = block ? GlobalLock(block) : nullptr) {
+                std::memcpy(dest,value.c_str(),bytes);
+                GlobalUnlock(block);
+                if (OpenClipboard(hwnd)) {
+                    ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,block);
+                    CloseClipboard();
+                }
+            }
+            if (!ok) {
+                if (block) GlobalFree(block);
+                MessageBoxW(hwnd,ui::exportError(),L"SnapShade",MB_ICONWARNING);
+            } else {
+                inDialog = false;
+                stop();
+                return;
+            }
+        }
+    }
+    inDialog = false;
+    change();
 }
 
 void Editor::exportSelection(Export action) {
@@ -373,7 +575,21 @@ void Editor::exportSelection(Export action) {
     inDialog = true;
     Outcome result = Outcome::Failed;
     try {
-        result = exportRegion(hwnd, action, frame->image, selection, masks);
+        if (!review) result = exportRegion(hwnd, action, frame->image, selection, masks, marks);
+        else {
+            auto originalMarks = marks;
+            const auto& img = frame->image;
+            double x = double(img.width)/(viewport.right-viewport.left);
+            double y = double(img.height)/(viewport.bottom-viewport.top);
+            for (auto& mark : originalMarks) {
+                mark.width *= y;
+                for (auto& p : mark.points) {
+                    p.x = (p.x-viewport.left)*x;
+                    p.y = (p.y-viewport.top)*y;
+                }
+            }
+            result = exportRegion(hwnd,action,img,sourceRect(selection),sourceMasks(),originalMarks);
+        }
     } catch (...) {}
     if (result == Outcome::Failed)
         MessageBoxW(hwnd, ui::exportError(), L"SnapShade", MB_ICONWARNING);
@@ -387,7 +603,7 @@ void Editor::drawToolbar(HDC dc) const {
     InflateRect(&rim, 1, 1);
     roundBox(dc, rim, sp(20), RGB(205, 214, 216));
     roundBox(dc, bar, sp(18), RGB(255, 255, 255));
-    RECT line{bar.left+sp(280), bar.top+sp(13), bar.left+sp(280)+1, bar.bottom-sp(13)};
+    RECT line{bar.left+sp(strip.hint.w ? 280 : 146), bar.top+sp(13), bar.left+sp(strip.hint.w ? 280 : 146)+1, bar.bottom-sp(13)};
     SetDCBrushColor(dc, RGB(221, 227, 229));
     FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 
@@ -400,7 +616,8 @@ void Editor::drawToolbar(HDC dc) const {
     }
     std::wstring status = ui::autoCount() + std::to_wstring(automatic) + ui::addedCount() + std::to_wstring(manual);
     if (state == State::Scanning)
-        status = !pending ? ui::scanning() : *pending == Export::Copy ? ui::copyPending() : ui::savePending();
+        status = !pending ? ui::scanning() : *pending == Export::Copy ? ui::copyPending() :
+                 *pending == Export::Pin ? ui::pinPending() : ui::savePending();
     else if (state == State::Error) status = ui::scanError();
     catMark(dc, bar.left+sp(10), bar.top+sp(13), sp(18));
     label(dc, edges(strip.status), status, state == State::Error ? red : RGB(82, 98, 106));
@@ -411,15 +628,38 @@ void Editor::drawToolbar(HDC dc) const {
         hint = target.edges ? ui::resizeMask() : ui::moveMask();
     else if (target.part == Part::Outside) hint = ui::reselect();
     else if (target.part == Part::Crop) hint = target.edges ? ui::resizeCrop() : ui::moveCrop();
-    label(dc, edges(strip.hint), hint, RGB(0, 115, 72));
+    if (tool != snap::Mark::Mask && target.part == Part::Blank)
+        hint = tool == snap::Mark::Text ? ui::textHint() : ui::markHint();
     static_assert(ARRAYSIZE(ui::buttons) == static_cast<size_t>(Tool::None));
     const auto hovered = strip.hit(cursor.x, cursor.y);
+    if (hovered != Tool::None) {
+        hint = ui::buttons[static_cast<size_t>(hovered)]();
+        if (hovered == Tool::Scroll) hint = ui::scrollName();
+        if (hovered == Tool::Extract) hint = ui::ocrHint();
+        if (hovered == Tool::Pin) hint = ui::pinHint();
+    }
+    if (strip.hint.w) label(dc, edges(strip.hint), hint, RGB(0, 115, 72));
+    else if (hovered != Tool::None) {
+        // The compact toolbar has no hint column.
+        auto r = strip.buttons[static_cast<size_t>(hovered)];
+        SIZE size{};
+        GetTextExtentPoint32W(dc,hint,int(wcslen(hint)),&size);
+        int width = std::min(int(screen.right),int(size.cx)+px(18));
+        int x = std::clamp(r.x+(r.w-width)/2,0,int(screen.right)-width);
+        int y = bar.top >= px(38) ? bar.top-px(36) : bar.bottom+px(6);
+        RECT caption{x,y,x+width,y+px(30)};
+        roundBox(dc, caption, px(14), dark);
+        label(dc, caption, hint, white);
+    }
     for (size_t i = 0; i < strip.buttons.size(); ++i) {
         auto button = static_cast<Tool>(i);
         auto r = edges(strip.buttons[i]);
         auto hover = hovered == button && enabled(button);
         COLORREF text = enabled(button) ? dark : RGB(168, 176, 181);
-        if (button == Tool::Copy) {
+        if (button == static_cast<Tool>(tool)) {
+            roundBox(dc, r, sp(12), RGB(255,230,230));
+            text = RGB(195,40,40);
+        } else if (button == Tool::Copy) {
             auto fill = !enabled(button) ? RGB(211, 218, 222) :
                         hover ? RGB(0, 122, 78) : RGB(0, 139, 87);
             roundBox(dc, r, sp(12), fill);
@@ -452,7 +692,7 @@ void Editor::paint(HDC target) {
     auto crop = window ? edges(*window) : selection;
     if (!IsRectEmpty(&crop)) {
         auto w = crop.right-crop.left, h = crop.bottom-crop.top;
-        BitBlt(dc, crop.left, crop.top, w, h, frame->image.dc, crop.left, crop.top, SRCCOPY);
+        BitBlt(dc, crop.left, crop.top, w, h, review ? review->dc : frame->image.dc, crop.left, crop.top, SRCCOPY);
         // Complete GDI blits before touching the back buffer. Keep GDI
         // annotations in a second pass, outside the exported pixels.
         GdiFlush();
@@ -466,7 +706,8 @@ void Editor::paint(HDC target) {
             if (!masks[i].enabled) continue;
             draw(mode == Mode::Adjust && editIndex == i ? adjusted(cursor) : masks[i].area);
         }
-        if (mode == Mode::Add) {
+        drawAnnotations(dc, crop, marks, mode == Mode::Add ? &draft : nullptr);
+        if (mode == Mode::Add && tool == snap::Mark::Mask) {
             const RECT manual = manualMask(anchor, cursor, crop, px(3));
             if (!IsRectEmpty(&manual)) draw(manual);
         }
@@ -491,7 +732,7 @@ void Editor::paint(HDC target) {
         auto rim = crop;
         if (!aiming) InflateRect(&rim, px(2), px(2));
         outline(dc, rim, px(2), accent);
-        if (mode == Mode::Edit || mode == Mode::Crop) {
+        if (!review && (mode == Mode::Edit || mode == Mode::Crop)) {
             int radius = px(4);
             for (int i : {0,1,2}) for (int j : {0,1,2}) {
                 if ((i == 1 && j == 1) || (i == 1 && w < px(30)) || (j == 1 && h < px(30))) continue;
@@ -511,6 +752,7 @@ void Editor::paint(HDC target) {
                 roundBox(dc, dot, 2, accent);
             }
             meter.left += strip.px(16);
+            if (review) { w = frame->image.width; h = frame->image.height; }
             label(dc, meter, std::to_wstring(w)+L" × "+std::to_wstring(h), white);
         }
     }
@@ -533,6 +775,13 @@ void Editor::paint(HDC target) {
     } else if (mode == Mode::Edit) drawToolbar(dc);
     SelectObject(dc, old);
     DeleteObject(font);
+    // The inline EDIT owns its client pixels even when hovering changes the toolbar.
+    if (input) {
+        RECT box;
+        GetWindowRect(input, &box);
+        MapWindowPoints(nullptr, hwnd, reinterpret_cast<POINT*>(&box), 2);
+        ExcludeClipRect(target, box.left, box.top, box.right, box.bottom);
+    }
     BitBlt(target, 0, 0, screen.right, screen.bottom, dc, 0, 0, SRCCOPY);
 }
 } // namespace win

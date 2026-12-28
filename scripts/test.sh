@@ -10,6 +10,8 @@ clang++ "${flags[@]}" src/Qr.cpp tests/qr.cpp -o build/qr-test
 build/qr-test
 clang++ "${flags[@]}" windows/tests/Pixels.cpp src/Sticker.cpp -o build/win-pixels-test
 build/win-pixels-test
+clang++ "${flags[@]}" tests/capture-tools.cpp -o build/capture-tools-test
+build/capture-tools-test
 clang++ "${flags[@]}" windows/tests/EditorLayout.cpp -o build/win-layout-test
 build/win-layout-test
 clang++ "${flags[@]}" windows/tests/UiText.cpp -o build/win-ui-text-test

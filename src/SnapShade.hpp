@@ -5,9 +5,16 @@
 
 namespace snap {
 struct Rect { int x, y, w, h; };
+struct TextRun {
+    Rect box;
+    std::string text;
+};
+
 struct Result {
     std::vector<Rect> boxes;
     double milliseconds;
+    // Session-only OCR regions. Only visibleText may feed the clipboard.
+    std::vector<TextRun> runs{};
 };
 
 // Call on the recognition queue. No capture or network I/O is performed.

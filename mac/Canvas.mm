@@ -1,4 +1,8 @@
 #import "Canvas.h"
+#import "Scroll.h"
+#include "CaptureTools.hpp"
+#import "Pin.h"
+#import "Annotation.h"
 #import "Localization.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -19,6 +23,7 @@ dispatch_queue_t worker() {
 bool ready = false; // Accessed only on worker().
 
 struct Frame {
+    bool stitched = false;
     CGImageRef image;
     int width, height;
     explicit Frame(CGImageRef source)
@@ -48,7 +53,7 @@ struct Frame {
         try {
             if (NSData *data = packedBGRA()) {
                 auto bytes = static_cast<const uint8_t*>(data.bytes);
-                return std::make_unique<snap::Result>(snap::detect(bytes, width, height, width * 4));
+                return std::make_unique<snap::Result>(snap::scanCapture(bytes, width, height, width * 4, stitched));
             }
             std::vector<uint8_t> pixels(size_t(width) * height * 4);
             CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -58,7 +63,7 @@ struct Frame {
             if (!context) return {};
             CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
             CGContextRelease(context);
-            return std::make_unique<snap::Result>(snap::detect(pixels.data(), width, height, width * 4));
+            return std::make_unique<snap::Result>(snap::scanCapture(pixels.data(), width, height, width * 4, stitched));
         } catch (const std::exception &) {
             return {};
         }
@@ -77,7 +82,10 @@ struct Edit {
 };
 
 enum Handle { top = 1, left = 2, bottom = 4, right = 8 };
-enum Tool { undoTool, reselectTool, saveTool, cancelTool, copyTool };
+using snap::Mark;
+// Thirteen 33-point slots, two group gaps and the outer padding.
+constexpr CGFloat toolWidth = 13*35 + 2*7 + 14;
+enum Tool { maskTool, rectTool, ellipseTool, arrowTool, penTool, textTool, undoTool, scrollTool, ocrTool, pinTool, reselectTool, saveTool, cancelTool, copyTool };
 
 // Hit test once on mouse-down. Crossing a mask or the crop boundary during
 // a drag never changes what the user grabbed.
@@ -176,7 +184,7 @@ void cover(CGContextRef context, NSCache<NSValue *, id> *cache, CGRect area, CGS
     CGContextRestoreGState(context);
 }
 
-enum class Output { none, copy, save };
+enum class Output { none, copy, save, pin };
 
 NSColor *mint() { return [NSColor colorWithSRGBRed:.40 green:.96 blue:.78 alpha:1]; }
 NSColor *ink() { return [NSColor colorWithSRGBRed:.065 green:.085 blue:.11 alpha:1]; }
@@ -266,6 +274,7 @@ void FinishRecognizer(void) {
 // Real NSButtons retain keyboard focus rings, accessibility labels and hit testing.
 @interface ShadeButton : NSButton
 @property BOOL primary;
+@property BOOL activeTool;
 @property (copy) NSString *symbol;
 @end
 
@@ -276,9 +285,12 @@ void FinishRecognizer(void) {
     NSColor *fill = self.primary ? [green() colorWithAlphaComponent:pressed ? .75 : 1] :
         [green() colorWithAlphaComponent:pressed ? .18 : 0];
     if (!self.enabled) fill = self.primary ? [NSColor colorWithWhite:.90 alpha:1] : NSColor.clearColor;
+    NSColor *accent = [self.symbol isEqual:@"cat.fill"] ? green() : markColor();
+    if (self.activeTool) fill = [accent colorWithAlphaComponent:.13];
     [fill setFill];
     [[NSBezierPath bezierPathWithRoundedRect:r xRadius:7 yRadius:7] fill];
     NSColor *text = self.primary ? NSColor.whiteColor : ink();
+    if (self.activeTool) text = accent;
     if (!self.enabled) text = [ink() colorWithAlphaComponent:.30];
     NSImageSymbolConfiguration *config = [NSImageSymbolConfiguration
         configurationWithPointSize:15 weight:self.primary ? NSFontWeightBold : NSFontWeightMedium];
@@ -294,9 +306,118 @@ void FinishRecognizer(void) {
 }
 @end
 
+@interface ShadeCanvas () <NSTextFieldDelegate>
+- (void)closeTextPreview:(id)sender;
+- (void)copyExtractedText:(id)sender;
+- (void)extractText:(id)sender;
+@end
+
+// The editor is a nonactivating screen-saver-level panel. Keep the preview
+// in its responder chain so a separate modal window cannot strand the user.
+@interface ShadeTextPreview : NSView
+@property(nonatomic, readonly) NSTextView *body;
+@property(nonatomic, readonly) NSString *chosenText;
+- (instancetype)initWithFrame:(NSRect)bounds text:(NSString *)value note:(NSString *)noteText target:(ShadeCanvas *)target;
+@end
+
+@implementation ShadeTextPreview {
+    NSRect _card;
+    NSButton *_copyButton, *_backButton;
+}
+
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+
+- (instancetype)initWithFrame:(NSRect)bounds text:(NSString *)value note:(NSString *)noteText target:(ShadeCanvas *)target {
+    self = [super initWithFrame:bounds];
+    if (!self) return nil;
+    self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    CGFloat w = MIN(508., NSWidth(bounds)-32);
+    CGFloat h = value.length ? MIN(374., NSHeight(bounds)-32) : 156.;
+    CGFloat x = round((NSWidth(bounds)-w)/2), y = round((NSHeight(bounds)-h)/2);
+    _card = NSMakeRect(x,y,w,h);
+    NSTextField *title = [NSTextField labelWithString:editorText(@"ocr.title")];
+    title.font = [NSFont boldSystemFontOfSize:17];
+    title.frame = NSMakeRect(x+20,y+16,w-40,24);
+    [self addSubview:title];
+    NSTextField *note = [NSTextField wrappingLabelWithString:noteText];
+    note.textColor = NSColor.secondaryLabelColor;
+    note.frame = NSMakeRect(x+20,y+46,w-40,42);
+    [self addSubview:note];
+    if (value.length) {
+        NSScrollView *scroll = [NSTextView scrollableTextView];
+        scroll.frame = NSMakeRect(x+20,y+90,w-40,h-152);
+        scroll.borderType = NSBezelBorder;
+        _body = (NSTextView *)scroll.documentView;
+        _body.editable = NO;
+        _body.selectable = YES;
+        _body.font = [NSFont systemFontOfSize:15];
+        _body.textContainerInset = NSMakeSize(8,8);
+        _body.string = value;
+        _body.automaticLinkDetectionEnabled = NO;
+        [self addSubview:scroll];
+        _copyButton = [NSButton buttonWithTitle:editorText(@"ocr.copy") target:target action:@selector(copyExtractedText:)];
+        _copyButton.frame = NSMakeRect(x+w-142,y+h-48,120,34);
+        _copyButton.keyEquivalent = @"\r";
+        _copyButton.bezelColor = green();
+        [self addSubview:_copyButton];
+    }
+    _backButton = [NSButton buttonWithTitle:editorText(@"ocr.back") target:target action:@selector(closeTextPreview:)];
+    _backButton.keyEquivalent = @"\033";
+    _backButton.frame = NSMakeRect(x+w-(_copyButton ? 253 : 122),y+h-48,100,34);
+    [self addSubview:_backButton];
+    return self;
+}
+
+- (void)drawRect:(NSRect)dirty {
+    [[NSColor colorWithWhite:0 alpha:.4] setFill];
+    NSRectFillUsingOperation(self.bounds, NSCompositingOperationSourceOver);
+    badge(_card, 14, true);
+}
+
+- (NSString *)chosenText {
+    if (!_body) return nil;
+    NSRange range = _body.selectedRange;
+    return range.length ? [_body.string substringWithRange:range] : _body.string;
+}
+
+- (void)mouseDown:(NSEvent *)event {
+    if (!NSPointInRect([self convertPoint:event.locationInWindow fromView:nil],_card))
+        [_backButton performClick:nil];
+}
+
+- (void)rightMouseDown:(NSEvent *)event { [_backButton performClick:nil]; }
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (event.keyCode == 53) { [_backButton performClick:nil]; return YES; }
+    if (event.keyCode == 36 || event.keyCode == 76) {
+        [(_copyButton ?: _backButton) performClick:nil];
+        return YES;
+    }
+    if (event.modifierFlags & NSEventModifierFlagCommand) {
+        NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+        if ([key isEqual:@"a"]) [_body selectAll:nil];
+        if ([key isEqual:@"c"]) [_copyButton performClick:nil];
+        return YES;
+    }
+    return [super performKeyEquivalent:event];
+}
+@end
+
 @implementation ShadeCanvas {
+    BOOL _alternateToolbar;
+    Mark _tool;
+    std::vector<snap::Annotation> _marks;
+    snap::Annotation _draft;
+    NSTextField *_input;
+    ShadeTextPreview *_textPreview;
+    std::vector<snap::TextRun> _runs;
+    ShadeScroll *_session;
+    BOOL _stitched;
     std::shared_ptr<Frame> _frame;
     NSRect _imageBox, _selection, _toolbar;
+    ShadeButton *_hoverButton;
+    NSRect _hoverLabel;
     NSArray<NSValue *> *_windowTargets;
     NSRect _windowPreview;
     NSPoint _start, _end;
@@ -304,7 +425,7 @@ void FinishRecognizer(void) {
     Hit _drag, _hover;
     Output _pending;
     std::vector<Mask> _masks;
-    std::vector<std::variant<Edit, NSRect>> _history;
+    std::vector<std::variant<Edit, NSRect, Mark>> _history;
     NSCache<NSValue *, id> *_stickers;
     NSArray<ShadeButton *> *_buttons;
     NSString *_status;
@@ -327,7 +448,16 @@ void FinishRecognizer(void) {
                                size.width, size.height);
         self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
         _buttons = @[
+            [self button:@"" icon:@"cat.fill" action:@selector(chooseTool:) help:editorText(@"tool.mask")],
+            [self button:@"" icon:@"rectangle" action:@selector(chooseTool:) help:editorText(@"tool.rect")],
+            [self button:@"" icon:@"circle" action:@selector(chooseTool:) help:editorText(@"tool.ellipse")],
+            [self button:@"" icon:@"arrow.up.right" action:@selector(chooseTool:) help:editorText(@"tool.arrow")],
+            [self button:@"" icon:@"pencil.tip" action:@selector(chooseTool:) help:editorText(@"tool.pen")],
+            [self button:@"" icon:@"textformat" action:@selector(chooseTool:) help:editorText(@"tool.text")],
             [self button:@"" icon:@"arrow.uturn.backward" action:@selector(undo:) help:editorText(@"tool.undo")],
+            [self button:@"" icon:@"arrow.up.and.down.square" action:@selector(scrollCapture:) help:editorText(@"tool.scroll")],
+            [self button:@"" icon:@"text.viewfinder" action:@selector(extractText:) help:editorText(@"tool.ocr")],
+            [self button:@"" icon:@"pin.fill" action:@selector(pin:) help:editorText(@"tool.pin")],
             [self button:@"" icon:@"rectangle.dashed" action:@selector(reselect:) help:editorText(@"tool.reselect")],
             [self button:@"" icon:@"square.and.arrow.down" action:@selector(save:) help:editorText(@"tool.save")],
             [self button:@"" icon:@"xmark" action:@selector(cancelOperation:) help:editorText(@"tool.cancel")],
@@ -337,15 +467,15 @@ void FinishRecognizer(void) {
         // Reserve the widest localized hint up front, so moving the pointer
         // between targets never moves the buttons beneath it.
         _copyWidth = MAX(69., labelWidth(_buttons[copyTool].title, 13)+43);
-        CGFloat space = MAX(0., NSWidth(self.bounds)-16-161-_copyWidth);
+        CGFloat space = MAX(0., NSWidth(self.bounds)-16-toolWidth-_copyWidth);
         _statusWidth = MAX(115., labelWidth([NSString stringWithFormat:editorText(@"status.counts"), 99u, 99u], 12)+16);
         for (NSString *key in @[@"status.failed", @"status.pending.copy", @"status.pending.save",
-                                @"status.scanning", @"status.export.failed"])
+                                @"status.scanning", @"status.pending.pin", @"status.export.failed"])
             _statusWidth = MAX(_statusWidth, labelWidth(editorText(key), 12)+16);
-        _statusWidth = MIN(space, _statusWidth);
+        _statusWidth = space >= _statusWidth ? _statusWidth : 0;
         _hintWidth = 159;
         for (NSString *key in @[@"hint.crop.resize", @"hint.crop.move", @"hint.mask.resize",
-                                @"hint.mask.move", @"hint.draw"])
+                                @"hint.mask.move", @"hint.draw", @"hint.mark", @"hint.text"])
             _hintWidth = MAX(_hintWidth, labelWidth(editorText(key), 12)+18);
         _hintWidth = space-_statusWidth >= .85*_hintWidth ? MIN(_hintWidth, space-_statusWidth) : 0;
         self.accessibilityLabel = editorText(@"canvas.accessibility");
@@ -363,8 +493,10 @@ void FinishRecognizer(void) {
     button.target = self;
     button.action = action;
     button.bordered = NO;
-    button.toolTip = help;
-    button.accessibilityLabel = help;
+    // Draw the caption in the capture overlay, including on disabled tools.
+    // A native tooltip here would appear a second time after AppKit's delay.
+    button.accessibilityLabel = title.length ? title : help;
+    button.accessibilityHelp = help;
     button.hidden = YES;
     [self addSubview:button];
     return button;
@@ -393,6 +525,7 @@ void FinishRecognizer(void) {
     _failed = !result;
     _done = YES;
     if (result) {
+        _runs = result->runs;
         for (auto box : result->boxes) {
             if (box.w > 0 && box.h > 0) _masks.push_back({CGRectMake(box.x, box.y, box.w, box.h)});
         }
@@ -400,7 +533,8 @@ void FinishRecognizer(void) {
     Output action = _pending;
     _pending = Output::none;
     [self refresh];
-    if (!_failed && action != Output::none && _drag.action == Action::none) [self output:action];
+    if (_textPreview) [self extractText:self];
+    else if (!_failed && action != Output::none && _drag.action == Action::none) [self output:action];
 }
 
 // Keep the size badge outside the crop when space allows. It doubles as
@@ -451,6 +585,7 @@ void FinishRecognizer(void) {
     if (!NSPointInRect(p, NSInsetRect(_selection,-5,-5))) return {Action::select};
     int edges = edgesAt(p, _selection, 4);
     if (edges) return {Action::crop, SIZE_MAX, edges};
+    if (_tool != Mark::Mask) return {Action::draw};
     Hit mask = [self maskAt:p];
     return mask.action == Action::none ? Hit{Action::draw} : mask;
 }
@@ -489,9 +624,36 @@ void FinishRecognizer(void) {
     self.needsDisplay = YES;
 }
 
+- (void)showToolName:(ShadeButton *)button {
+    if (button == _hoverButton) return;
+    if (_hoverButton) [self setNeedsDisplayInRect:NSInsetRect(_hoverLabel,-16,-16)];
+    _hoverButton = button;
+    _hoverLabel = NSZeroRect;
+    if (!button) return;
+
+    CGFloat width = MIN(labelWidth(button.accessibilityLabel, 13)+22, MAX(1.,NSWidth(self.bounds)-12));
+    CGFloat x = std::clamp(round(NSMidX(button.frame)-width/2), 6., MAX(6.,NSWidth(self.bounds)-width-6));
+    CGFloat y = NSMinY(_toolbar)-36;
+    if (y < 6 || (NSMinY(_toolbar) >= NSMaxY(_selection) && NSMaxY(_toolbar)+42 <= NSHeight(self.bounds)))
+        y = NSMaxY(_toolbar)+6;
+    _hoverLabel = NSMakeRect(x, y, width, 30);
+    [self setNeedsDisplayInRect:NSInsetRect(_hoverLabel,-16,-16)];
+}
+
 - (void)mouseMoved:(NSEvent *)event {
+    if (_textPreview) return;
     if (_drag.action != Action::none) return;
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    ShadeButton *hovered = nil;
+    if (NSPointInRect(point, _toolbar)) {
+        for (ShadeButton *button in _buttons) {
+            if (!button.hidden && NSPointInRect(point,button.frame)) {
+                hovered = button;
+                break;
+            }
+        }
+    }
+    [self showToolName:hovered];
     [self previewWindowAt:point];
     Hit hit = [self hitAt:point];
     [self updateHover:hit];
@@ -501,6 +663,7 @@ void FinishRecognizer(void) {
 - (void)cursorUpdate:(NSEvent *)event { [self mouseMoved:event]; }
 - (void)mouseEntered:(NSEvent *)event { [self mouseMoved:event]; }
 - (void)mouseExited:(NSEvent *)event {
+    [self showToolName:nil];
     if (_drag.action == Action::none && !NSIsEmptyRect(_windowPreview)) {
         _windowPreview = NSZeroRect;
         self.needsDisplay = YES;
@@ -512,6 +675,7 @@ void FinishRecognizer(void) {
 // pixels, so the exported crop and the preview use the same mask boundaries.
 - (CGRect)pixels:(NSRect)view {
     CGFloat scale = _frame->width / NSWidth(_imageBox);
+    if (NSEqualRects(view,_imageBox)) return CGRectMake(0,0,_frame->width,_frame->height);
     CGRect result = CGRectIntegral(CGRectMake((NSMinX(view) - NSMinX(_imageBox))*scale,
         (NSMinY(view) - NSMinY(_imageBox))*scale, NSWidth(view)*scale, NSHeight(view)*scale));
     return CGRectIntersection(result, CGRectMake(0, 0, _frame->width, _frame->height));
@@ -581,6 +745,10 @@ void FinishRecognizer(void) {
 }
 
 - (void)invalidateDraft {
+    if (_drag.action == Action::draw && _tool != Mark::Mask) {
+        [self setNeedsDisplayInRect:_selection];
+        return;
+    }
     if (_drag.cropping()) { self.needsDisplay = YES; return; }
     CGRect core = _drag.action == Action::mask ? CGRectIntersection([self adjustedPixels], [self pixels:_selection]) : [self draftPixels];
     if (CGRectIsEmpty(core)) return;
@@ -590,7 +758,81 @@ void FinishRecognizer(void) {
     [self setNeedsDisplayInRect:NSInsetRect(drawn, -6, -6)];
 }
 
+- (void)chooseTool:(ShadeButton *)sender {
+    [self finishText:YES];
+    _pending = Output::none;
+    _tool = static_cast<Mark>([_buttons indexOfObjectIdenticalTo:sender]);
+    _hover = {};
+    [self.window makeFirstResponder:self];
+    [self refresh];
+}
+
+- (snap::Point)markPoint:(NSPoint)p {
+    CGFloat scale = _frame->width / NSWidth(_imageBox);
+    return {(std::clamp(p.x, NSMinX(_selection), NSMaxX(_selection))-NSMinX(_imageBox))*scale,
+            (std::clamp(p.y, NSMinY(_selection), NSMaxY(_selection))-NSMinY(_imageBox))*scale};
+}
+
+- (void)commitMark {
+    if (_draft.visible()) {
+        _history.emplace_back(_draft.kind);
+        _marks.push_back(std::move(_draft));
+    }
+    _draft = {};
+}
+
+- (void)beginText:(NSPoint)point {
+    CGFloat x = MIN(point.x, MAX(NSMinX(_selection), NSMaxX(_selection)-80));
+    CGFloat y = MIN(point.y, MAX(NSMinY(_selection), NSMaxY(_selection)-30));
+    _draft.points = {[self markPoint:NSMakePoint(x,y)]};
+    _input = [[NSTextField alloc] initWithFrame:NSMakeRect(x, y, NSMaxX(_selection)-x, 28)];
+    _input.font = [NSFont boldSystemFontOfSize:20];
+    _input.textColor = markColor();
+    _input.usesSingleLineMode = YES;
+    _input.focusRingType = NSFocusRingTypeNone;
+    _input.placeholderString = editorText(@"tool.text");
+    _input.delegate = self;
+    [self addSubview:_input];
+    [self.window makeFirstResponder:_input];
+    [self refresh];
+}
+
+- (void)finishText:(BOOL)commit {
+    if (!_input) return;
+    NSTextField *field = _input;
+    _input = nil;
+    field.delegate = nil;
+    NSString *value = field.stringValue;
+    [field abortEditing];
+    [field removeFromSuperview];
+    if (commit && [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) {
+        _draft.text.resize(value.length);
+        [value getCharacters:(unichar *)_draft.text.data() range:NSMakeRange(0,value.length)];
+    }
+    [self commitMark];
+    [self.window makeFirstResponder:self];
+    [self refresh];
+}
+
+- (void)controlTextDidEndEditing:(NSNotification *)notification {
+    if (_input && notification.object == _input) [self finishText:YES];
+}
+
+- (BOOL)control:(NSControl *)control textView:(NSTextView *)view doCommandBySelector:(SEL)command {
+    if (command != @selector(insertNewline:) && command != @selector(cancelOperation:)) return NO;
+    [self finishText:command == @selector(insertNewline:)];
+    return YES;
+}
+
+- (void)drawMarks {
+    for (const auto &mark : _marks) drawMark(mark);
+    drawMark(_draft);
+}
+
 - (NSString *)hint {
+    if (_stitched && _tool == Mark::Mask && _hover.action == Action::draw) return editorText(@"scroll.review");
+    if (_tool == Mark::Text) return editorText(@"hint.text");
+    if (_tool != Mark::Mask) return editorText(@"hint.mark");
     switch (_hover.action) {
         case Action::crop: return _hover.edges ? editorText(@"hint.crop.resize") : editorText(@"hint.crop.move");
         case Action::mask: return _hover.edges ? editorText(@"hint.mask.resize") : editorText(@"hint.mask.move");
@@ -599,6 +841,7 @@ void FinishRecognizer(void) {
 }
 
 - (void)refresh {
+    NSRect previousBar = _toolbar;
     _toolbar = NSZeroRect;
     BOOL selected = !NSIsEmptyRect(_selection) && _drag.action == Action::none;
     for (NSButton *button in _buttons) button.hidden = !selected;
@@ -610,29 +853,42 @@ void FinishRecognizer(void) {
         }
         if (_failed) _status = editorText(@"status.failed");
         else if (_pending == Output::copy) _status = editorText(@"status.pending.copy");
+        else if (_pending == Output::pin) _status = editorText(@"status.pending.pin");
         else if (_pending == Output::save) _status = editorText(@"status.pending.save");
         else if (!_done) _status = editorText(@"status.scanning");
         else _status = [NSString stringWithFormat:editorText(@"status.counts"), automatic, manual];
-        _buttons[undoTool].enabled = !_history.empty();
-        _buttons[saveTool].enabled = _buttons[copyTool].enabled = !_failed;
+        _buttons[undoTool].enabled = !_history.empty() || _input != nil;
+        for (NSUInteger i = maskTool; i <= textTool; ++i) {
+            _buttons[i].activeTool = i == static_cast<NSUInteger>(_tool);
+            _buttons[i].accessibilityValue = @(_buttons[i].activeTool);
+        }
+        _buttons[scrollTool].enabled = !_stitched;
+        _buttons[pinTool].enabled = _buttons[saveTool].enabled = _buttons[copyTool].enabled = !_failed;
 
-        CGFloat width = _statusWidth+_hintWidth+161+_copyWidth, height = 46;
+        CGFloat width = _statusWidth+_hintWidth+toolWidth+_copyWidth, height = 46;
+        CGFloat scale = MIN(1., MAX(1., NSWidth(self.bounds)-16)/width);
+        width *= scale;
         CGFloat x = std::clamp(NSMaxX(_selection) - width, 8., MAX(8., NSWidth(self.bounds)-width-8));
         CGFloat y = NSMaxY(_selection) + 8;
         if (y + height + 8 > NSHeight(self.bounds)) {
             y = NSMinY(_selection) - height - 8;
             if (y < 8) y = NSHeight(self.bounds) - height - 12;
         }
+        // Tab exposes the strip covered by the toolbar on full-screen crops.
+        if (_alternateToolbar) y = y >= NSMidY(_selection) ?
+            MAX(8., NSMinY(_selection)-height-8) : MIN(NSHeight(self.bounds)-height-8, NSMaxY(_selection)+8);
         _toolbar = NSMakeRect(round(x), round(y), width, height);
         CGFloat offset = _statusWidth+_hintWidth+6;
-        const CGFloat widths[] = {33, 33, 33, 33, _copyWidth};
         for (NSUInteger i = 0; i < _buttons.count; ++i) {
-            if (i == cancelTool) offset += 7;
-            _buttons[i].frame = NSMakeRect(NSMinX(_toolbar)+offset, NSMinY(_toolbar)+6, widths[i], 34);
+            if (i == undoTool || i == cancelTool) offset += 7;
+            CGFloat slot = i == copyTool ? _copyWidth : 33;
+            _buttons[i].frame = NSMakeRect(NSMinX(_toolbar)+round(offset*scale), NSMinY(_toolbar)+6,
+                                            floor(slot*scale), 34);
             _buttons[i].needsDisplay = YES;
-            offset += widths[i] + 2;
+            offset += slot + 2;
         }
     }
+    if (!NSEqualRects(previousBar,_toolbar)) [self showToolName:nil];
     self.needsDisplay = YES;
 }
 
@@ -687,7 +943,13 @@ void FinishRecognizer(void) {
             }
         }
     }
-    if (_drag.action == Action::draw) {
+    if (!_marks.empty() || _draft.visible()) {
+        CGContextTranslateCTM(ctx, NSMinX(_imageBox), NSMinY(_imageBox));
+        CGFloat scale = NSWidth(_imageBox)/_frame->width;
+        CGContextScaleCTM(ctx, scale, scale);
+        [self drawMarks];
+    }
+    if (_drag.action == Action::draw && _tool == Mark::Mask) {
         CGRect draft = [self draftPixels];
         if (!CGRectIsEmpty(draft)) cover(ctx, nil, [self points:draft], draft.size, true);
     }
@@ -740,15 +1002,21 @@ void FinishRecognizer(void) {
     }
     if (!NSIsEmptyRect(_toolbar)) {
         badge(_toolbar, 12, true);
-        label(_status, NSMakeRect(NSMinX(_toolbar)+6, NSMinY(_toolbar), _statusWidth-12, NSHeight(_toolbar)),
+        if (_statusWidth > 0) label(_status, NSMakeRect(NSMinX(_toolbar)+6, NSMinY(_toolbar), _statusWidth-12, NSHeight(_toolbar)),
               _failed ? NSColor.systemRedColor : [ink() colorWithAlphaComponent:.72], 12);
         if (_hintWidth > 0)
             label([self hint], NSMakeRect(NSMinX(_toolbar)+_statusWidth+6, NSMinY(_toolbar), _hintWidth-12, NSHeight(_toolbar)), green(), 12);
         [[ink() colorWithAlphaComponent:.14] setFill];
-        if (_hintWidth > 0)
+        if (_statusWidth > 0 && _hintWidth > 0)
             [NSBezierPath fillRect:NSMakeRect(NSMinX(_toolbar)+_statusWidth, NSMinY(_toolbar)+13, 1, 20)];
+        if (_statusWidth > 0)
+            [NSBezierPath fillRect:NSMakeRect(NSMinX(_buttons[maskTool].frame)-6, NSMinY(_toolbar)+13, 1, 20)];
         for (CGFloat x : {NSMinX(_buttons[undoTool].frame)-6, NSMinX(_buttons[cancelTool].frame)-5})
             [NSBezierPath fillRect:NSMakeRect(x, NSMinY(_toolbar)+13, 1, 20)];
+        if (_hoverButton) {
+            badge(_hoverLabel, 8);
+            label(_hoverButton.accessibilityLabel, _hoverLabel, NSColor.whiteColor, 13);
+        }
     }
 }
 
@@ -763,9 +1031,11 @@ void FinishRecognizer(void) {
 }
 
 - (void)rightMouseDown:(NSEvent *)event {
+    if (_textPreview) return;
     if (_drag.action != Action::none) return;
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     if (NSPointInRect(p, _toolbar) || NSPointInRect(p, [self sizeTag:_selection])) return;
+    if (_tool != Mark::Mask) return;
     Hit hit = [self maskAt:p];
     if (hit.index == SIZE_MAX || !NSPointInRect(p, [self points:_masks[hit.index].pixels])) return;
     _pending = Output::none;
@@ -779,21 +1049,38 @@ void FinishRecognizer(void) {
 }
 
 - (void)mouseDown:(NSEvent *)event {
+    if (_textPreview) return;
+    [self showToolName:nil];
     if (_drag.action != Action::none) return;
     if (event.modifierFlags & NSEventModifierFlagControl) { [self rightMouseDown:event]; return; }
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if (_input) {
+        [self finishText:YES];
+        return;
+    }
     [self previewWindowAt:point];
     _drag = [self hitAt:point];
     if (_drag.action == Action::none) return;
     [self.window makeFirstResponder:self];
     _pending = Output::none;
     _start = _end = [self location:event];
+    if (_drag.action == Action::draw && _tool != Mark::Mask) {
+        _draft.kind = _tool;
+        _draft.width = 4*_frame->width/NSWidth(_imageBox);
+        _draft.points = {[self markPoint:_start]};
+        if (_tool == Mark::Text) {
+            _drag = {};
+            [self beginText:_start];
+            return;
+        }
+    }
     if (self.window.isVisible) [cursorFor(_drag, true) set];
     [self refresh];
 }
 
 - (void)updateDragEnd:(NSEvent *)event {
     _end = [self location:event];
+    if (_drag.action == Action::draw && _tool != Mark::Mask) _draft.extend([self markPoint:_end]);
     // Once a drag starts it stays freeform, even on a return to the start.
     if (_drag.action == Action::select &&
         (fabs(_end.x - _start.x) >= 4 || fabs(_end.y - _start.y) >= 4))
@@ -827,6 +1114,8 @@ void FinishRecognizer(void) {
             _history.emplace_back(Edit{_drag.index, mask});
             mask.pixels = changed;
         }
+    } else if (_tool != Mark::Mask) {
+        [self commitMark];
     } else {
         CGRect draft = [self draftPixels];
         if (!CGRectIsEmpty(draft)) {
@@ -840,6 +1129,7 @@ void FinishRecognizer(void) {
 }
 
 - (void)selectAll:(id)sender {
+    [self finishText:YES];
     if (_drag.action != Action::none) return;
     _pending = Output::none;
     _hover = {};
@@ -848,9 +1138,11 @@ void FinishRecognizer(void) {
 }
 
 - (void)reselect:(id)sender {
+    [self finishText:YES];
     if (_drag.action != Action::none) return;
     _pending = Output::none;
     _hover = {};
+    _tool = Mark::Mask;
     [self changeSelection:NSZeroRect];
     if (self.window.isVisible)
         [self previewWindowAt:[self convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil]];
@@ -859,6 +1151,7 @@ void FinishRecognizer(void) {
 }
 
 - (void)undo:(id)sender {
+    [self finishText:YES];
     if (_drag.action != Action::none) return;
     _pending = Output::none;
     _hover = {};
@@ -866,6 +1159,8 @@ void FinishRecognizer(void) {
         if (auto previous = std::get_if<NSRect>(&_history.back())) {
             _windowPreview = NSZeroRect;
             _selection = *previous;
+        } else if (std::holds_alternative<Mark>(_history.back())) {
+            _marks.pop_back();
         } else {
             const Edit &edit = std::get<Edit>(_history.back());
             switch (edit.kind) {
@@ -880,10 +1175,22 @@ void FinishRecognizer(void) {
 }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (_textPreview) return [_textPreview performKeyEquivalent:event];
     if (event.modifierFlags & NSEventModifierFlagCommand) {
         NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+        if ([key isEqual:@"t"]) { [self extractText:self]; return YES; }
+        if (_input && ![key isEqual:@"s"] && ![key isEqual:@"p"]) {
+            if ([key isEqual:@"z"]) [_input.currentEditor.undoManager undo];
+            else {
+                NSString *action = @{@"a":@"selectAll:", @"c":@"copy:", @"v":@"paste:", @"x":@"cut:"}[key];
+                if (!action) return [super performKeyEquivalent:event];
+                [NSApp sendAction:NSSelectorFromString(action) to:_input.currentEditor from:self];
+            }
+            return YES;
+        }
         if ([key isEqual:@"c"]) [self copy:self];
         else if ([key isEqual:@"s"]) [self save:self];
+        else if ([key isEqual:@"p"]) [self pin:self];
         else if ([key isEqual:@"a"]) [self selectAll:self];
         else if ([key isEqual:@"z"]) [self undo:self];
         else return [super performKeyEquivalent:event];
@@ -893,24 +1200,137 @@ void FinishRecognizer(void) {
 }
 
 - (void)keyDown:(NSEvent *)event {
-    if (event.keyCode == 53) [self cancelOperation:self];
+    if (_textPreview) {
+        if (![_textPreview performKeyEquivalent:event]) [super keyDown:event];
+        return;
+    }
+    if ((event.modifierFlags & NSEventModifierFlagCommand) &&
+        [event.charactersIgnoringModifiers.lowercaseString isEqual:@"t"]) [self extractText:self];
+    else if (event.keyCode == 53) [self cancelOperation:self];
+    else if (event.keyCode == 48 && !NSIsEmptyRect(_selection) && _drag.action == Action::none) {
+        _alternateToolbar = !_alternateToolbar;
+        [self refresh];
+    }
     else if (event.keyCode == 36 || event.keyCode == 76) [self copy:self];
     else if ([event.charactersIgnoringModifiers.lowercaseString isEqual:@"r"]) [self reselect:self];
     else [super keyDown:event];
 }
 
 - (void)cancelOperation:(id)sender {
+    if (_textPreview) { [self closeTextPreview:sender]; return; }
+    if (_input && sender != _buttons[cancelTool]) { [self finishText:NO]; return; }
     _pending = Output::none;
     if (self.onExit) self.onExit();
 }
 
+- (NSString *)selectedText {
+    if (!_done || _failed || NSIsEmptyRect(_selection) || _drag.action != Action::none) return nil;
+    auto rect = [](CGRect b) {
+        return snap::Rect{int(b.origin.x),int(b.origin.y),int(b.size.width),int(b.size.height)};
+    };
+    std::vector<snap::Rect> masks;
+    for (const auto &mask : _masks) masks.push_back(rect(mask.pixels));
+    auto text = snap::visibleText(_runs,rect([self pixels:_selection]),masks);
+    return [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
+}
+
+- (void)extractText:(id)sender {
+    [self finishText:YES];
+    if (_session || _drag.action != Action::none || NSIsEmptyRect(_selection)) return;
+    _pending = Output::none;
+    [self showToolName:nil];
+    NSString *value = [self selectedText];
+    NSString *key = !_done ? @"status.scanning" : _failed || !value ? @"status.failed" :
+                    value.length ? @"ocr.note" : @"ocr.empty";
+    [_textPreview removeFromSuperview];
+    _textPreview = [[ShadeTextPreview alloc] initWithFrame:self.bounds text:value
+        note:editorText(key) target:self];
+    [self addSubview:_textPreview];
+    NSResponder *focus = _textPreview.body;
+    [self.window makeFirstResponder:focus ?: _textPreview];
+}
+
+- (void)closeTextPreview:(id)sender {
+    [self.window makeFirstResponder:self];
+    [_textPreview removeFromSuperview];
+    _textPreview = nil;
+    [self refresh];
+}
+
+- (void)copyExtractedText:(id)sender {
+    NSString *chosen = _textPreview.chosenText;
+    if (!chosen.length) return;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    BOOL copied = [board setString:chosen forType:NSPasteboardTypeString];
+    [self closeTextPreview:self];
+    if (copied) [self cancelOperation:self];
+    else { _status = editorText(@"status.export.failed"); self.needsDisplay = YES; }
+}
+
+- (void)scrollCapture:(id)sender {
+    [self finishText:YES];
+    if (_textPreview || _session || _stitched || NSIsEmptyRect(_selection) || _drag.action != Action::none) return;
+    _pending = Output::none;
+    // Never silently discard edits or deliberately removed automatic masks.
+    if (!_marks.empty() || std::any_of(_history.begin(), _history.end(), [](const auto &edit) {
+        return std::holds_alternative<Edit>(edit);
+    })) {
+        _status = editorText(@"scroll.before");
+        self.needsDisplay = YES;
+        NSBeep();
+        return;
+    }
+    _session = [ShadeScroll new];
+    __weak ShadeCanvas *weakView = self;
+    [_session begin:self.window crop:[self pixels:_selection] source:_frame->image
+        completion:^(CGImageRef image, NSString *error) {
+            ShadeCanvas *view = weakView;
+            [view endScroll:image error:error];
+        }];
+}
+
+- (void)stopScroll {
+    [_session invalidate];
+    _session = nil;
+}
+
+- (void)endScroll:(CGImageRef)image error:(NSString *)error {
+    BOOL restoreWindow = _session != nil;
+    [self stopScroll];
+    NSWindow *window = self.window;
+    if (!window) return;
+    ShadeCanvas *next = self;
+    if (image) {
+        next = [[ShadeCanvas alloc] initWithImage:image frame:self.bounds inset:NSMakeSize(16,62)];
+        next->_stitched = YES;
+        next->_frame->stitched = true;
+        next.onExit = self.onExit;
+        window.contentView = next;
+        [next selectAll:nil];
+        [next scan];
+    } else {
+        [self refresh];
+        if (error) {
+            _status = error;
+            self.needsDisplay = YES;
+            NSBeep();
+        }
+    }
+    if (restoreWindow) {
+        [window makeKeyAndOrderFront:nil];
+        [window makeFirstResponder:next];
+    }
+}
+
 - (void)copy:(id)sender { [self output:Output::copy]; }
+- (void)pin:(id)sender { [self output:Output::pin]; }
 - (void)save:(id)sender { [self output:Output::save]; }
 
 // Flatten onto a fresh opaque raster. Never give the clipboard or a save
 // panel the original image, layered view, or source file metadata.
 - (NSData *)redactedPNG {
-    if (!_done || _failed || _drag.action != Action::none || NSIsEmptyRect(_selection)) return nil;
+    if (_textPreview || !_done || _failed || _session || _drag.action != Action::none || NSIsEmptyRect(_selection)) return nil;
     CGRect crop = [self pixels:_selection];
     size_t w = (size_t)crop.size.width, h = (size_t)crop.size.height;
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -926,6 +1346,14 @@ void FinishRecognizer(void) {
                                  clipped.size.width, clipped.size.height);
         cover(ctx, _stickers, area, clipped.size, false);
     }
+    if (!_marks.empty()) {
+        CGContextTranslateCTM(ctx, -crop.origin.x, CGRectGetMaxY(crop));
+        CGContextScaleCTM(ctx, 1, -1);
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+        [self drawMarks];
+        [NSGraphicsContext restoreGraphicsState];
+    }
     CGImageRef safe = CGBitmapContextCreateImage(ctx);
     CGContextRelease(ctx);
     NSData *data = png(safe);
@@ -934,7 +1362,8 @@ void FinishRecognizer(void) {
 }
 
 - (void)output:(Output)action {
-    if (_drag.action != Action::none || NSIsEmptyRect(_selection) || _failed || !self.window.isVisible) return;
+    [self finishText:YES];
+    if (_textPreview || _session || _drag.action != Action::none || NSIsEmptyRect(_selection) || _failed || !self.window.isVisible) return;
     if (!_done) {
         _pending = action;
         [self refresh];
@@ -946,6 +1375,11 @@ void FinishRecognizer(void) {
         NSPasteboard *board = NSPasteboard.generalPasteboard;
         [board clearContents];
         ok = [board setData:data forType:NSPasteboardTypePNG];
+    } else if (data && action == Output::pin) {
+        NSRect rect = [self.window convertRectToScreen:[self convertRect:_selection toView:nil]];
+        NSPanel *pin = [ShadePin panelWithImage:[[NSImage alloc] initWithData:data] inRect:rect help:editorText(@"pin.help")];
+        [pin orderFrontRegardless];
+        ok = pin != nil;
     } else if (data && action == Output::save) {
         NSSavePanel *panel = [NSSavePanel savePanel];
         panel.allowedContentTypes = @[UTTypePNG];

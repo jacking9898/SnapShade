@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SnapShade-0.1.13-win-x64.zip"><strong>Win 免安装版</strong></a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.14/SnapShade-0.1.14-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.14/SnapShade-0.1.14-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.14/SnapShade-0.1.14-win-x64.zip"><strong>Win 免安装版</strong></a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.13">v0.1.13</a> 新增「检查更新」 · 旧版请先手动升级一次 · <a href="#检查更新">如何更新</a></sub>
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.14">v0.1.14</a> 新增滚动截图、提取文字、标注和贴图 · <a href="#检查更新">如何更新</a></sub>
 </p>
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
@@ -37,6 +37,27 @@
 | ![模拟订单窗口高亮，提示单击选窗口或拖动框选，尺寸为 1224 × 588](docs/images/window-hover.png) | ![单击选中窗口后出现调整手柄和工具栏，地址已手动补遮](docs/images/order-editor.png) |
 
 窗口重叠时，优先选中鼠标下最上层的窗口。截图保留屏幕上实际可见的内容。想截完整窗口，请先把它移到最前面，并放在同一块屏幕内。
+
+## 标注和贴图
+
+![模拟订单中的小黑猫打码、红框和箭头标注。鼠标停在工具栏上时显示「滚动截图」。](docs/images/capture-tools.png)
+
+把鼠标停在工具图标上，就能看到工具名。
+
+选好范围后，默认用小黑猫打码。点工具栏的**矩形、椭圆、箭头、画笔**，在选区内拖动即可画出红色标注。箭头指向松开鼠标的位置。选**文字**后单击输入，按回车确认，Esc 放弃当前文字。点撤销可以逐笔退回。
+
+点**图钉**或按 **⌘ P / Ctrl + P**，截图会在原位置置顶。拖动贴图可以移位，双击或右键关闭。可以同时保留多张贴图。贴图、复制和 PNG 都会合并标注与打码，识别完成后才能输出。
+
+切回**小黑猫**可以继续补遮、移动或缩放遮挡。红色标注用于提示重点，敏感内容请用小黑猫遮挡。
+
+## 滚动截图和提取文字
+
+**截长图**　框住网页或文档中真正滚动的部分，尽量避开浏览器工具栏和固定侧栏。先点工具栏的上下箭头，再在原页面里缓慢向下滚动。浮条会显示已拼接的高度。出现未对齐提示时，往回滚一点，让前后两屏有重叠。点「完成」回到编辑器，核对接缝与自动遮挡，再补遮、标注或导出。点「取消」回到最初的截图。
+
+- 请在手工打码、移除遮挡或添加标注之前启动滚动截图。Mac 滚动截图需要「直接截图权限」，系统的一次性选屏可用于普通截图。
+- 长图最多 32,768 像素高、约 3,355 万像素，先到的限制生效。预览适配屏幕，保存和复制保留原始像素。纯色、重复图案、视频和滚动过快都可能影响拼接。
+
+**提取文字**　等识别完成，点文字扫描图标或按 ⌘ T / Ctrl + T。应用按阅读顺序预览文字，确认复制时才更新剪贴板。只提取完整落在选区内且与当前遮挡框没有交集的文字块。哪怕只遮住一个字，也会跳过这一整块。手动补遮、移开遮挡或撤销后，再次提取会按当前画面重新过滤。红色标注不参与打码，也不会加入原图的识别文字。
 
 ## 打码前后
 
@@ -78,7 +99,7 @@
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.13](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.13) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.13/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.14](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.14) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.14/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
 
@@ -101,9 +122,11 @@ Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未�
 | 删除遮挡 | 右键或 Control + 点击 | 右键点击 |
 | 撤销 | ⌘ Z | Ctrl + Z |
 | 重新框选 | R | R |
-| 移动工具栏 | — | Tab |
+| 移动工具栏 | Tab | Tab |
 | 复制 | Enter 或 ⌘ C | Enter 或 Ctrl + C |
 | 保存 PNG | ⌘ S | Ctrl + S |
+| 提取文字 | ⌘ T | Ctrl + T |
+| 贴到桌面 | ⌘ P | Ctrl + P |
 | 取消 | Esc | Esc |
 
 如果 Windows 上 Alt + A 被占用，应用会尝试 Alt + Shift + A。也可以单击托盘图标截图。
@@ -117,7 +140,7 @@ Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未�
 
 可识别手机号、邮箱、IP 地址、部分凭证、人脸和二维码等，也会结合标签和版式定位姓名、住址、出生日期和证件号码。小黑猫按框的尺寸实时绘制，极小的区域可能只显示猫头或底色。
 
-识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。每次截图只获取一次窗口位置和前后顺序，后台不会持续监视窗口。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
+识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。普通截图只获取一次窗口位置和前后顺序。滚动截图仅在你主动开始后连续采集选区，完成、取消或中断时停止。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
 
 [查看识别范围、限制和测试结果](docs/verification.md)
 

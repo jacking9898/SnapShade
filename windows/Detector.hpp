@@ -1,4 +1,5 @@
 #pragma once
+#include "CaptureTools.hpp"
 
 #include "Platform.hpp"
 #include <condition_variable>
@@ -15,6 +16,7 @@ public:
     struct Completion {
         std::shared_ptr<Frame> frame;
         std::vector<snap::Rect> boxes;
+        std::vector<snap::TextRun> runs;
         bool ok = false;
     };
 
@@ -77,7 +79,9 @@ private:
             if (initialized) {
                 const auto& img = next.frame->image;
                 try {
-                    next.boxes = snap::detect(img.pixels, img.width, img.height, img.width*4).boxes;
+                    auto result = snap::scanCapture(img.pixels, img.width, img.height, img.width*4,next.frame->stitched);
+                    next.boxes = std::move(result.boxes);
+                    next.runs = std::move(result.runs);
                     next.ok = true;
                 } catch (...) {
                     next.ok = false;

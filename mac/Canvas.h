@@ -13,6 +13,7 @@ void FinishRecognizer(void);
 // Frozen front-to-back bounds in the canvas's top-left coordinate system.
 - (void)setWindowTargets:(NSArray<NSValue *> *)targets initialPointer:(NSPoint)pointer;
 - (void)scan;
+- (void)stopScroll;
 @property(nonatomic, copy) void (^onExit)(void);
 @end
 

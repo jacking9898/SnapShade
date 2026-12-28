@@ -125,8 +125,27 @@ inline constexpr Text moveMask{L"Right-click to delete", L"拖动小黑 · 右�
 inline constexpr Text reselect{L"Drag to reselect", L"拖动重新框选", L"拖曳以重新選取"};
 inline constexpr Text resizeCrop{L"Resize selection", L"拖动边框调整范围", L"拖曳外框調整範圍"};
 inline constexpr Text moveCrop{L"Move selection", L"拖动尺寸移动选区", L"拖曳尺寸移動選區"};
+inline constexpr Text pinHint{L"Pin to desktop", L"贴到桌面", L"釘選到桌面"};
+inline constexpr Text pinPending{L"Pin after scan…", L"识别后贴图…", L"辨識後釘選…"};
+inline constexpr Text markHint{L"Drag to draw", L"拖动绘制", L"拖曳繪製"};
+inline constexpr Text textHint{L"Click · Enter to finish", L"点击输入 · 回车完成", L"點選輸入 · Enter 完成"};
+inline constexpr Text ocrHint{L"Extract text", L"提取文字", L"擷取文字"};
+inline constexpr Text textEmpty{L"No visible text. Clipboard unchanged.", L"没有可提取的文字，剪贴板已保留。", L"沒有可擷取的文字，已保留剪貼簿。"};
+inline constexpr Text textReview{L"Masked and partial blocks omitted. Copy this text?", L"已跳过打码和超出选区的文字块。复制这些文字？", L"已略過遮罩及超出選取範圍的文字區塊。複製這些文字？"};
+inline constexpr Text scrollHint{L"Scroll first, then edit", L"先滚动，再标注", L"先捲動，再標註"};
+inline constexpr Text scrollStart{L"Scroll down slowly · Alt+A finishes", L"在选区内缓慢向下滚动", L"在選取範圍內緩慢向下捲動"};
+inline constexpr Text scrollMismatch{L"No match · Scroll back a little", L"未对齐，请往回滚一点", L"未對齊，請往回捲動一點"};
+inline constexpr Text scrollLimit{L"Limit reached · Finish or cancel", L"已达上限，请完成或取消", L"已達上限，請完成或取消"};
+inline constexpr Text scrollFailed{L"Choose a larger scrolling area and retry.", L"请扩大选区或重新开始滚动截图。", L"請擴大選取範圍或重新捲動截圖。"};
+inline constexpr Text scrollDone{L"Finish", L"完成", L"完成"};
+inline constexpr Text scrollCancel{L"Cancel", L"取消", L"取消"};
+inline constexpr Text scrollName{L"Scrolling capture", L"滚动截图", L"捲動截圖"};
 inline constexpr Text buttons[]{
-    {L"Undo", L"撤销", L"復原"}, {L"Reselect", L"重选", L"重選"},
+    {L"Mask", L"打码", L"遮罩"}, {L"Box", L"矩形", L"矩形"},
+    {L"Oval", L"椭圆", L"橢圓"}, {L"Arrow", L"箭头", L"箭頭"},
+    {L"Pen", L"画笔", L"畫筆"}, {L"Text", L"文字", L"文字"},
+    {L"Undo", L"撤销", L"復原"}, {L"Scroll", L"滚动", L"捲動"},
+    {L"OCR", L"提字", L"擷取"}, {L"Pin", L"贴图", L"釘選"}, {L"Reselect", L"重选", L"重選"},
     {L"Save", L"保存", L"儲存"}, {L"Cancel", L"取消", L"取消"}, {L"Copy", L"复制", L"複製"}};
 inline constexpr Text aim{L"Drag to select  ·  Ctrl + A All  ·  Esc Cancel",
                           L"拖动框选   ·   Ctrl + A 全屏   ·   Esc 取消",

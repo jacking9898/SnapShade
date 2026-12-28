@@ -14,7 +14,7 @@ for path in build/sample-2x.png build/sample-2x-dense.png build/libonnxruntime.1
 done
 if [ ! -e "$TMPDIR/models" ]; then ln -s ../../models "$TMPDIR/models"; fi
 clang++ -fobjc-arc -std=c++17 -O3 -Isrc -mmacosx-version-min=14.0 -Wall -Wextra \
-    -isystem vendor/ort/include mac/Localization.mm mac/Canvas.mm mac/tests/Latency.mm src/*.cpp \
+    -isystem vendor/ort/include mac/Localization.mm mac/Canvas.mm mac/Pin.mm mac/Scroll.mm -framework ScreenCaptureKit mac/tests/Latency.mm src/*.cpp \
     -Lvendor/ort/osx-arm64 -lonnxruntime -Wl,-rpath,@executable_path/.. \
     -framework Cocoa -framework UniformTypeIdentifiers -framework ImageIO -framework CoreGraphics -framework QuartzCore \
     -o "$TMPDIR/latency"

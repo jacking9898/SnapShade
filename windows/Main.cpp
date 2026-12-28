@@ -130,7 +130,11 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         else if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT)
             SetTimer(hwnd, trayDelay, 120, nullptr);
         return 0;
+    case win::Editor::scrollEnd:
+        editor->finishScroll(w != 0);
+        return 0;
     case WM_TIMER:
+        if (w == win::Editor::scrollTimer) { editor->tickScroll(); return 0; }
         if (w == win::updates::timer) {
             // A modal prompt would steal focus and cancel an active capture.
             if (!dialogOpen && !editor->active()) {
@@ -145,6 +149,7 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         [[fallthrough]];
     case capture:
     case WM_HOTKEY:
+        if (editor->scrolling()) { editor->finishScroll(true); return 0; }
         if (!dialogOpen && !editor->active()) editor->start();
         return 0;
     case win::recognitionFinished:

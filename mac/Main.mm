@@ -270,6 +270,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 }
 
 - (void)endCapture {
+    [(ShadeCanvas *)_panel.contentView stopScroll];
     [_panel close];
     _panel = nil;
     _update.suspended = NO;

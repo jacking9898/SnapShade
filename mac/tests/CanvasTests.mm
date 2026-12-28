@@ -1,4 +1,5 @@
 // Hidden-window tests. No screen capture, pasteboard calls or model downloads.
+#import "../Pin.h"
 #import "../Canvas.h"
 #import "../Localization.h"
 #include "SnapShade.hpp"
@@ -8,6 +9,13 @@
 namespace snap {
 void warmup(const std::string &) {}
 Result detect(const uint8_t *pixels, int width, int height, int stride) {
+    if (width == 321) {
+        assert(height > 0 && height <= 1800 && stride == width*4);
+        Result tile{};
+        tile.boxes = {{24,10,84,30}};
+        tile.runs = {{{27,13,40,14},"private"}, {{42,300,100,20},"visible"}};
+        return tile;
+    }
     assert(width == 1600 && height == 1000 && stride == width * 4);
     // BGRA origin and channel ordering are part of the detector contract.
     assert(pixels[2] == 255 && pixels[0] == 0);
@@ -22,6 +30,14 @@ Result detect(const uint8_t *pixels, int width, int height, int stride) {
 - (void)reselect:(id)sender;
 - (NSRect)region;
 - (void)undo:(id)sender;
+- (void)chooseTool:(NSButton *)sender;
+- (void)finishText:(BOOL)commit;
+- (void)pin:(id)sender;
+- (NSString *)selectedText;
+- (void)closeTextPreview:(id)sender;
+- (void)extractText:(id)sender;
+- (void)scrollCapture:(id)sender;
+- (void)endScroll:(CGImageRef)image error:(NSString *)error;
 - (NSData *)redactedPNG;
 @end
 
@@ -160,11 +176,231 @@ static void checkLiveDrawing(ShadeCanvas *canvas) {
     assert(rgb(output(canvas), 550, 430) == 0x0000ff);
 }
 
-static NSButton *tool(ShadeCanvas *canvas, SEL action) {
+static NSButton *tool(NSView *canvas, SEL action) {
     for (NSButton *button in canvas.subviews)
         if ([button isKindOfClass:NSButton.class] && button.action == action) return button;
     assert(false);
     return nil;
+}
+
+static void chooseTool(ShadeCanvas *canvas, NSString *name) {
+    for (NSButton *button in canvas.subviews) {
+        if ([button isKindOfClass:NSButton.class] && button.action == @selector(chooseTool:) &&
+            [button.accessibilityLabel isEqual:ShadeText(name, @"Editor")]) {
+            [button performClick:nil];
+            return;
+        }
+    }
+    assert(false);
+}
+
+// Real button and shortcut, with the same nonactivating panel as a capture.
+// No modal loop, no clipboard access, and no call to the system capture APIs.
+static void checkTextPreview(CGImageRef image) {
+    NSRect bounds = NSMakeRect(0,0,800,500);
+    ShadePanel *panel = [[ShadePanel alloc] initWithContentRect:bounds
+        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+        backing:NSBackingStoreBuffered defer:NO];
+    panel.releasedWhenClosed = NO;
+    panel.level = NSScreenSaverWindowLevel;
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:bounds];
+    panel.contentView = canvas;
+    [panel makeFirstResponder:canvas];
+    __block int exits = 0;
+    canvas.onExit = ^{ ++exits; };
+    drag(canvas, {100,100}, {650,400});
+    auto sendKey = ^(NSString *key, NSUInteger code) {
+        return [panel performKeyEquivalent:[NSEvent keyEventWithType:NSEventTypeKeyDown
+            location:NSZeroPoint modifierFlags:(code == 53 ? 0 : NSEventModifierFlagCommand) timestamp:0
+            windowNumber:panel.windowNumber context:nil characters:key charactersIgnoringModifiers:key
+            isARepeat:NO keyCode:code]];
+    };
+    NSButton *extract = tool(canvas, @selector(extractText:));
+    auto card = ^NSView *{
+        NSView *last = canvas.subviews.lastObject;
+        return [last isKindOfClass:NSButton.class] ? nil : last;
+    };
+    auto back = ^{
+        assert(sendKey(@"\033",53));
+        assert(!card() && !exits);
+    };
+    assert(extract.enabled && !card());
+    [extract performClick:nil];
+    assert(card() && card().window == panel && !NSApp.modalWindow);
+    assert([[card() valueForKey:@"chosenText"] length] == 0);
+    snap::Result result = {{{400,300,300,80}}, 1.0};
+    result.runs = {{{210,240,100,32},"可复制"}, {{380,310,72,24},"hidden"},
+                   {{10,10,10,10},"outside"}, {{740,560,120,40},"line 2"}};
+    [canvas finish:&result];
+    assert([[card() valueForKey:@"chosenText"] isEqual:@"可复制\nline 2"]);
+    NSTextView *body = [card() valueForKey:@"body"];
+    assert(body.selectable && !body.editable && body.window == panel);
+    body.selectedRange = NSMakeRange(0,3);
+    assert([[card() valueForKey:@"chosenText"] isEqual:@"可复制"]);
+    assert(![canvas redactedPNG] && !NSApp.modalWindow);
+    back();
+    assert(panel.firstResponder == canvas && [canvas redactedPNG]);
+    assert(sendKey(@"t",17));
+    assert([[card() valueForKey:@"chosenText"] isEqual:@"可复制\nline 2"]);
+    assert(sendKey(@"a",0));
+    assert(NSEqualRects(canvas.region,NSMakeRect(100,100,550,300)));
+    [tool(card(), @selector(closeTextPreview:)) performClick:nil];
+    assert(!card() && !exits);
+    snap::Result empty{};
+    [canvas finish:&empty];
+    [extract performClick:nil];
+    assert(card() && ![card() valueForKey:@"body"]);
+    back();
+    [canvas finish:nullptr];
+    assert(sendKey(@"t",17) && card() && ![card() valueForKey:@"body"]);
+    back();
+    [canvas keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+        modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:panel.windowNumber
+        context:nil characters:@"t" charactersIgnoringModifiers:@"t" isARepeat:NO keyCode:17]];
+    assert(card() && !NSApp.modalWindow);
+    back();
+    [panel close];
+}
+
+static void checkToolNames(ShadePanel *panel, CGImageRef image) {
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
+    panel.contentView = canvas;
+    drag(canvas, {100,100}, {650,350});
+    auto before = preview(canvas);
+    auto move = ^(NSPoint p) { [canvas mouseMoved:event(canvas,p,NSEventTypeMouseMoved)]; };
+    int count = 0;
+    for (NSButton *button in canvas.subviews) {
+        if (![button isKindOfClass:NSButton.class]) continue;
+        @autoreleasepool {
+            ++count;
+            auto frame = button.frame;
+            move({NSMidX(frame), NSMidY(frame)});
+            auto hover = preview(canvas);
+            int x = int(2*NSMidX(frame)), y = int(2*(NSMaxY(frame)+25));
+            assert(rgb(hover,x,y) != rgb(before,x,y));
+            move({160,200});
+            assert(rgb(preview(canvas),x,y) == rgb(before,x,y));
+            assert(NSEqualRects(frame,button.frame));
+        }
+    }
+    assert(count == 14);
+    assert(tool(canvas,@selector(extractText:)).enabled);
+    assert(!tool(canvas,@selector(undo:)).enabled);
+    // With a full-screen crop the caption must flip above the strip.
+    [canvas selectAll:nil];
+    NSRect scroll = tool(canvas,@selector(scrollCapture:)).frame;
+    before = preview(canvas);
+    move({NSMidX(scroll),NSMidY(scroll)});
+    int x = int(2*NSMidX(scroll)), y = int(2*(NSMinY(scroll)-21));
+    assert(rgb(preview(canvas),x,y) != rgb(before,x,y));
+    [canvas mouseExited:[NSEvent enterExitEventWithType:NSEventTypeMouseExited
+        location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:panel.windowNumber
+        context:nil eventNumber:0 trackingNumber:0 userData:nullptr]];
+    assert(rgb(preview(canvas),x,y) == rgb(before,x,y));
+}
+
+static void checkLongReview(ShadePanel *panel, CGImageRef image) {
+    ShadeCanvas *original = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
+    panel.contentView = original;
+    drag(original, {100,100}, {650,400});
+    [original endScroll:nullptr error:nil];
+    assert(panel.contentView == original);
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(nullptr,321,4097,8,0,space,kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    CGContextSetRGBFillColor(ctx,0,0,1,1);
+    CGContextFillRect(ctx,CGRectMake(0,0,321,4097));
+    auto longPage = CGBitmapContextCreateImage(ctx);
+    [original endScroll:longPage error:nil];
+    CGImageRelease(longPage);
+    CGContextRelease(ctx);
+    ShadeCanvas *editor = (ShadeCanvas *)panel.contentView;
+    assert(editor != original && !tool(editor,@selector(scrollCapture:)).enabled);
+    auto deadline = [NSDate dateWithTimeIntervalSinceNow:3];
+    while (![editor selectedText] && deadline.timeIntervalSinceNow > 0)
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
+    assert(tool(editor,@selector(extractText:)).enabled);
+    assert([[editor selectedText] isEqual:@"visible\nvisible\nvisible"]);
+    auto png = output(editor,321,4097);
+    assert(rgb(png,50,20) != 0x0000ff);
+    assert(rgb(png,50,4096) == 0x0000ff);
+}
+
+static void checkAnnotations(ShadePanel *panel, CGImageRef image) {
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
+    panel.contentView = canvas;
+    drag(canvas, {100,100}, {650,400});
+    chooseTool(canvas, @"tool.rect");
+    drag(canvas, {500,350}, {400,300});
+    assert(![canvas redactedPNG]); // still scanning
+    assert(tool(canvas, @selector(extractText:)).enabled);
+    assert(![canvas selectedText]);
+    snap::Result result = {{{400,300,300,80}}, 1.0};
+    result.runs = {{{210,240,100,32},"visible"}, {{350,310,110,32},"partly covered"},
+                   {{0,0,65,20},"off crop"}, {{740,560,120,40},"second line"}};
+    [canvas finish:&result];
+    assert(tool(canvas, @selector(extractText:)).enabled);
+    assert([[canvas selectedText] isEqual:@"visible\nsecond line"]);
+    auto red = [](uint32_t color) {
+        return (color >> 16) > 220 && (color & 255) > 40 && (color & 255) < 130;
+    };
+    assert(red(rgb(preview(canvas), 900, 600)));
+    assert(red(rgb(output(canvas), 700, 400)));
+    assert(rgb(output(canvas), 700, 440) == 0x0000ff);
+    chooseTool(canvas, @"tool.ellipse");
+    drag(canvas, {250,300}, {350,350});
+    assert(red(rgb(output(canvas), 400, 400)));
+    chooseTool(canvas, @"tool.arrow");
+    drag(canvas, {500,280}, {400,280});
+    assert(red(rgb(output(canvas), 650, 360)));
+    chooseTool(canvas, @"tool.pen");
+    [canvas mouseDown:event(canvas, {180,320}, NSEventTypeLeftMouseDown)];
+    [canvas mouseDragged:event(canvas, {200,350}, NSEventTypeLeftMouseDragged)];
+    [canvas mouseUp:event(canvas, {220,320}, NSEventTypeLeftMouseUp)];
+    assert(red(rgb(output(canvas), 200, 500)));
+    chooseTool(canvas, @"tool.text");
+    click(canvas, {420,200});
+    NSTextField *field = nil;
+    for (NSView *view in canvas.subviews)
+        if ([view isKindOfClass:NSTextField.class]) field = (NSTextField *)view;
+    assert(field);
+    field.stringValue = @"标注 R";
+    [canvas finishText:YES];
+    auto marked = output(canvas);
+    auto shown = preview(canvas);
+    int written = 0;
+    for (int y = 200; y < 260; ++y) for (int x = 640; x < 810; ++x) {
+        if (!red(rgb(marked,x,y))) continue;
+        ++written;
+        assert(red(rgb(shown,x+200,y+200)));
+    }
+    assert(written > 100);
+    // Exercise panel lifetime without displaying or copying any real screen data.
+    NSImage *imageOnly = [[NSImage alloc] initWithData:[canvas redactedPNG]];
+    NSRect frame = NSMakeRect(-800, 42, 550, 300);
+    NSPanel *pin = [ShadePin panelWithImage:imageOnly inRect:frame help:@"Pin"];
+    NSPanel *other = [ShadePin panelWithImage:imageOnly inRect:frame help:@"Pin"];
+    assert(pin && other && pin != other && pin.level == NSFloatingWindowLevel);
+    assert(!pin.hidesOnDeactivate && NSEqualSizes(pin.frame.size, frame.size));
+    assert(((NSImageView *)pin.contentView).image == imageOnly);
+    [pin close];
+    assert(other.contentView && !pin.isVisible);
+    [other close];
+    [canvas undo:nil];
+    assert(rgb(output(canvas), 200, 500) != 0x0000ff);
+    for (int i = 0; i < 4; ++i) [canvas undo:nil];
+    assert(!tool(canvas, @selector(undo:)).enabled);
+    assert(rgb(output(canvas), 700, 400) == 0x0000ff);
+    checkSticker(output(canvas), nil, {200,100,300,80});
+    chooseTool(canvas, @"tool.mask");
+    drag(canvas, {103+12,112}, {166,139});
+    assert([[canvas selectedText] isEqual:@"second line"]);
+    [canvas undo:nil];
+    assert([[canvas selectedText] isEqual:@"visible\nsecond line"]);
+    [canvas finish:nullptr];
+    assert(!tool(canvas, @selector(pin:)).enabled);
+    assert(![canvas selectedText]);
+    assert(tool(canvas, @selector(extractText:)).enabled);
 }
 
 static void checkAutomaticMask(ShadeCanvas *canvas) {
@@ -454,6 +690,42 @@ static void exportEditor(ShadePanel *panel, CGContextRef bitmap, NSString *path)
     [canvas cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
     NSData *data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
     assert([data writeToFile:[path stringByAppendingString:@"-direct.png"] atomically:YES]);
+    // Exercise the real toolbar, pen samples and flattened PNG using only the fixture above.
+    chooseTool(canvas, @"tool.rect");
+    drag(canvas, {119, 165}, {347, 216});
+    chooseTool(canvas, @"tool.ellipse");
+    drag(canvas, {586, 95}, {693, 139});
+    chooseTool(canvas, @"tool.pen");
+    [canvas mouseDown:event(canvas, {129, 261}, NSEventTypeLeftMouseDown)];
+    for (NSPoint p : {NSMakePoint(148,258), NSMakePoint(166,263), NSMakePoint(185,259)})
+        [canvas mouseDragged:event(canvas, p, NSEventTypeLeftMouseDragged)];
+    [canvas mouseUp:event(canvas, {196,261}, NSEventTypeLeftMouseUp)];
+    chooseTool(canvas, @"tool.text");
+    click(canvas, {510, 191});
+    for (NSView *view in canvas.subviews)
+        if ([view isKindOfClass:NSTextField.class]) ((NSTextField *)view).stringValue = @"请核对";
+    [canvas finishText:YES];
+    chooseTool(canvas, @"tool.arrow");
+    drag(canvas, {503,208}, {359,192});
+    [canvas cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
+    NSData *markup = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert([markup writeToFile:[path stringByAppendingString:@"-markup.png"] atomically:YES]);
+    assert([[canvas redactedPNG] writeToFile:[path stringByAppendingString:@"-marked.png"] atomically:YES]);
+    NSButton *scroll = tool(canvas, @selector(scrollCapture:));
+    [canvas mouseMoved:event(canvas, {NSMidX(scroll.frame),NSMidY(scroll.frame)}, NSEventTypeMouseMoved)];
+    [canvas cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
+    NSData *caption = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert([caption writeToFile:[path stringByAppendingString:@"-hover.png"] atomically:YES]);
+    // The preview uses only the synthetic order form and its live masks.
+    result.runs = {{{258,206,160,44},"示例订单"}, {{512,357,128,32},"hidden"},
+                   {{258,475,136,32},"联系电话"}, {{512,476,230,32},"hidden"},
+                   {{260,593,140,34},"收件地址"}, {{511,589,320,44},"hidden"}};
+    [canvas finish:&result];
+    [tool(canvas,@selector(extractText:)) performClick:nil];
+    [canvas cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
+    NSData *review = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert([review writeToFile:[path stringByAppendingString:@"-ocr.png"] atomically:YES]);
+    [canvas closeTextPreview:nil];
 }
 
 static void checkLanguage(NSString *locale, ShadeCanvas *canvas) {
@@ -480,7 +752,8 @@ static void checkLanguage(NSString *locale, ShadeCanvas *canvas) {
     assert([tool(canvas, @selector(copy:)).title isEqual:copy]);
     assert([canvas.accessibilityLabel isEqual:ShadeText(@"canvas.accessibility", @"Editor")]);
     for (NSButton *button in canvas.subviews)
-        assert(button.toolTip.length && ![button.toolTip hasPrefix:@"tool."]);
+        assert(button.accessibilityLabel.length && ![button.accessibilityLabel hasPrefix:@"tool."] &&
+               ![button.accessibilityLabel containsString:@"("] && !button.toolTip);
     printf("UI %s → %s (%s)\n", locale.UTF8String, expected.UTF8String, copy.UTF8String);
 }
 
@@ -517,6 +790,10 @@ int main(int argc, const char *argv[]) {
             return 0;
         }
         @autoreleasepool { checkWindowSelection(panel, image); }
+        @autoreleasepool { checkTextPreview(image); }
+        @autoreleasepool { checkToolNames(panel, image); }
+        @autoreleasepool { checkLongReview(panel, image); }
+        @autoreleasepool { checkAnnotations(panel, image); }
         panel.contentView = canvas;
         drag(canvas, {100, 100}, {650, 400});
         assert(![canvas redactedPNG]);

@@ -651,6 +651,11 @@ Result detect(const uint8_t* bgra, int width, int height, int stride) {
         return r.h >= 2*r.w && r.h >= 15;
     }), regions.end());
     auto lines = recognize(engine->reader, engine->alphabet, image, regions);
+    // Mask detection reorders and joins fragments. Preserve the original
+    // regions for crop and manual-mask checks when the user requests text.
+    std::vector<TextRun> runs;
+    for (const auto& line : lines)
+        if (!line.text.empty()) runs.push_back({line.box, line.text});
     auto boxes = masks(std::move(lines), image, regions);
     boxes.insert(boxes.end(), vertical.boxes.begin(), vertical.boxes.end());
     auto visuals = visual.get();
@@ -667,6 +672,6 @@ Result detect(const uint8_t* bgra, int width, int height, int stride) {
     }
     boxes.insert(boxes.end(), portraits.begin(), portraits.end());
     boxes.insert(boxes.end(), visuals.second.begin(), visuals.second.end());
-    return {std::move(boxes), std::chrono::duration<double,std::milli>(Clock::now()-start).count()};
+    return {std::move(boxes), std::chrono::duration<double,std::milli>(Clock::now()-start).count(), std::move(runs)};
 }
 } // namespace snap

@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 #include "SnapShade.hpp"
+#include "Annotation.hpp"
 
 namespace win {
 inline constexpr UINT recognitionFinished = WM_APP + 1;
@@ -33,14 +34,19 @@ struct Mask {
 };
 
 struct Frame {
+    bool stitched = false;
     Surface image;
     explicit Frame(int w, int h) : image(w, h) {}
 };
 
 std::shared_ptr<Frame> freeze(RECT monitor);
 std::vector<snap::Rect> windowFrames(RECT monitor);
-enum class Export { Copy, Save };
+// The preview and export use the same physical coordinates and GDI renderer.
+void drawAnnotations(HDC dc, RECT crop, const std::vector<snap::Annotation>& marks,
+                     const snap::Annotation* draft = nullptr);
+enum class Export { Copy, Save, Pin };
 enum class Outcome { Done, Canceled, Failed };
 Outcome exportRegion(HWND owner, Export action, const Surface& image,
-                     RECT selection, const std::vector<Mask>& masks);
+                     RECT selection, const std::vector<Mask>& masks,
+                     const std::vector<snap::Annotation>& marks);
 } // namespace win

@@ -143,6 +143,120 @@ std::vector<snap::Rect> windowFrames(RECT monitor) {
     return std::move(list.frames);
 }
 
+namespace {
+void drawAnnotation(HDC dc, const snap::Annotation& mark) {
+    if (!mark.visible()) return;
+    constexpr COLORREF red = RGB(255,79,79);
+    auto point = [](snap::Point pt) { return POINT{std::lround(pt.x),std::lround(pt.y)}; };
+    auto a = point(mark.points.front()), b = point(mark.points.back());
+    const auto width = int(std::round(mark.width));
+    if (mark.kind == snap::Mark::Text) {
+        auto font = CreateFontW(-width*5,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+                                0,0,ANTIALIASED_QUALITY,0,ui::font());
+        auto previous = SelectObject(dc, font);
+        SetTextColor(dc, red);
+        SetBkMode(dc, TRANSPARENT);
+        std::wstring text(mark.text.begin(), mark.text.end());
+        TextOutW(dc, a.x, a.y, text.data(), int(text.size()));
+        SelectObject(dc, previous);
+        DeleteObject(font);
+        return;
+    }
+    if (mark.kind == snap::Mark::Arrow) {
+        auto arrow = mark.arrow();
+        POINT polygon[7];
+        std::transform(arrow.begin(), arrow.end(), polygon, point);
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        SelectObject(dc, GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc, red);
+        Polygon(dc, polygon, ARRAYSIZE(polygon));
+        return;
+    }
+    auto pen = CreatePen(PS_SOLID, width, red);
+    auto previous = SelectObject(dc, pen);
+    SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
+    if (mark.kind == snap::Mark::Pen) {
+        MoveToEx(dc,a.x,a.y,nullptr);
+        for (size_t i = 1; i < mark.points.size(); ++i) {
+            auto next = point(mark.points[i]);
+            LineTo(dc,next.x,next.y);
+        }
+    } else {
+        auto shape = mark.kind == snap::Mark::Rectangle ? Rectangle : Ellipse;
+        shape(dc,std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y));
+    }
+    SelectObject(dc, previous);
+    DeleteObject(pen);
+}
+
+LRESULT CALLBACK pinProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto pixels = reinterpret_cast<Pixels*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        if (pixels) {
+            BITMAPINFO info{};
+            info.bmiHeader = header(pixels->width, -pixels->height);
+            SetDIBitsToDevice(dc,0,0,pixels->width,pixels->height,0,0,0,pixels->height,
+                              pixels->data.data(),&info,DIB_RGB_COLORS);
+        }
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        POINT pt;
+        GetCursorPos(&pt);
+        SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x,pt.y));
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wp != VK_ESCAPE) break;
+        [[fallthrough]];
+    case WM_LBUTTONDBLCLK:
+    case WM_NCLBUTTONDBLCLK:
+    case WM_RBUTTONUP:
+        DestroyWindow(hwnd);
+        return 0;
+    case WM_NCDESTROY:
+        delete pixels;
+        break;
+    }
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+
+bool pinImage(HWND owner, RECT crop, Pixels&& pixels) {
+    WNDCLASSW cls{};
+    cls.hInstance = GetModuleHandleW(nullptr);
+    cls.lpfnWndProc = pinProc;
+    cls.style = CS_DBLCLKS | CS_DROPSHADOW;
+    cls.hCursor = LoadCursorW(nullptr, IDC_SIZEALL);
+    cls.lpszClassName = L"SnapShade.Pin";
+    if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
+
+    // The capture window may live on a monitor left of or above the primary.
+    POINT pt{crop.left,crop.top};
+    if (!ClientToScreen(owner,&pt)) return false;
+    auto image = std::make_unique<Pixels>(std::move(pixels));
+    HWND pin = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, cls.lpszClassName, L"SnapShade",
+        WS_POPUP, pt.x,pt.y,image->width,image->height,nullptr,nullptr,cls.hInstance,nullptr);
+    if (!pin) return false;
+    SetWindowLongPtrW(pin, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(image.release()));
+    ShowWindow(pin,SW_SHOWNOACTIVATE);
+    return true;
+}
+} // namespace
+
+void drawAnnotations(HDC dc, RECT crop, const std::vector<snap::Annotation>& marks,
+                     const snap::Annotation* draft) {
+    if (marks.empty() && !draft) return;
+    int saved = SaveDC(dc);
+    IntersectClipRect(dc, crop.left, crop.top, crop.right, crop.bottom);
+    for (const auto& mark : marks) drawAnnotation(dc, mark);
+    if (draft) drawAnnotation(dc, *draft);
+    RestoreDC(dc,saved);
+}
+
 struct RedactedImage : Pixels {
     RedactedImage(const Surface& src, RECT area, const std::vector<Mask>& masks)
         : Pixels(src.pixels, src.width, area.left, area.top, area.right-area.left, area.bottom-area.top) {
@@ -194,8 +308,21 @@ struct RedactedImage : Pixels {
 };
 
 Outcome exportRegion(HWND owner, Export action, const Surface& image,
-                     RECT selection, const std::vector<Mask>& masks) {
+                     RECT selection, const std::vector<Mask>& masks,
+                     const std::vector<snap::Annotation>& marks) {
     RedactedImage out(image, selection, masks);
+    if (!marks.empty()) {
+        Surface result(out.width, out.height);
+        std::memcpy(result.pixels, out.data.data(), out.data.size()*4);
+        SetViewportOrgEx(result.dc, -selection.left, -selection.top, nullptr);
+        drawAnnotations(result.dc, selection, marks);
+        GdiFlush();
+        std::memcpy(out.data.data(), result.pixels, out.data.size()*4);
+        // GDI may clear alpha. WIC and the clipboard must receive opaque pixels.
+        for (auto& pixel : out.data) pixel |= 0xff000000;
+    }
+    if (action == Export::Pin)
+        return pinImage(owner, selection, std::move(out)) ? Outcome::Done : Outcome::Failed;
     if (action == Export::Copy) return out.copy(owner) ? Outcome::Done : Outcome::Failed;
 
     wchar_t file[32768];

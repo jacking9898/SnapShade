@@ -2,6 +2,7 @@
 
 #include "Detector.hpp"
 #include "EditorLayout.hpp"
+#include "ScrollCapture.hpp"
 #include <algorithm>
 #include <string>
 #include <optional>
@@ -11,8 +12,13 @@ class Editor {
 public:
     explicit Editor(HWND window) : hwnd(window), detector(window) {}
     bool active() const { return bool(frame); }
-    bool busy() const { return inDialog; }
+    bool busy() const { return inDialog || scrolling(); }
     void start();
+    static constexpr UINT scrollTimer = 731;
+    static constexpr UINT scrollEnd = WM_APP + 18;
+    bool scrolling() const { return bool(stripImage); }
+    void tickScroll();
+    void finishScroll(bool accept);
     void stop();
     void finishDetection();
     void press(POINT pt);
@@ -41,7 +47,33 @@ private:
     std::unique_ptr<Surface> dim, canvas;
     std::vector<snap::Rect> windows;
     std::vector<Mask> masks;
-    struct Edit { size_t index; std::optional<Mask> previous; RECT previousCrop{}; };
+    std::vector<snap::TextRun> runs;
+    std::unique_ptr<snap::ScrollCapture> stripImage;
+    std::unique_ptr<Surface> review;
+    RECT viewport{}, desktopCrop{};
+    HWND controls{}, progress{}, doneButton{};
+    void beginScroll();
+    void closeScroll();
+    void reviewStrip();
+    RECT displayRect(RECT source) const;
+    RECT sourceRect(RECT shown) const;
+    std::vector<Mask> sourceMasks() const;
+    void extractText();
+    snap::Mark tool = snap::Mark::Mask;
+    std::vector<snap::Annotation> marks;
+    snap::Annotation draft;
+    HWND input{};
+    HFONT textFont{};
+    snap::Point markPoint(POINT pt) const;
+    void beginText(POINT pt);
+    void endText(bool commit);
+    void commitMark();
+    struct Edit {
+        size_t index;
+        std::optional<Mask> previous;
+        RECT previousCrop{};
+        bool annotation = false;
+    };
     std::vector<Edit> undo;
     size_t editIndex = 0;
     Edges handle;
