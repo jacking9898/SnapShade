@@ -303,6 +303,17 @@ static void checkLongReview(ShadePanel *panel, CGImageRef image) {
     ShadeCanvas *original = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
     panel.contentView = original;
     drag(original, {100,100}, {650,400});
+    // Failed starts must stay visible above the toolbar even if recognition
+    // finishes immediately afterwards. Keep the same crop available to retry.
+    auto button = tool(original,@selector(scrollCapture:));
+    int x = int(2*NSMidX(button.frame)), y = int(2*(NSMaxY(button.frame)+24));
+    auto initial = rgb(preview(original),x,y);
+    [original endScroll:nullptr error:ShadeText(@"scroll.permission",@"Editor")];
+    assert(rgb(preview(original),x,y) != initial);
+    [original finish:nullptr];
+    assert(rgb(preview(original),x,y) != initial);
+    assert(button.enabled);
+    assert(NSEqualRects(original.region,NSMakeRect(100,100,550,300)));
     [original endScroll:nullptr error:nil];
     assert(panel.contentView == original);
     auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

@@ -72,6 +72,14 @@ int main() {
     check("请点击这里修改密码");
     check("密码登录");
     check("api_token = 示例值", {"示例值"});
+    check("2. Click Add custom connector. Name it box and leave the advanced settings empty.");
+    check("Name it workspace and save; email: dev@example.org", {"dev@example.org"});
+    check("Name: It Zhang", {"It Zhang"});
+    check("Name Alice Brown", {"Alice Brown"});
+    check("Name IT team", {"IT team"});
+    check("Name IT Anderson", {"IT Anderson"});
+    check("Name it box and click OK; Token: demo-value", {"demo-value"});
+    check("Name Itzel", {"Itzel"});
     std::string repeated;
     for (int i = 0; i < 8192; ++i) repeated += "sk-";
     check(repeated, {repeated});

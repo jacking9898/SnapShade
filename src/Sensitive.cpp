@@ -112,6 +112,16 @@ std::vector<Field> fields(const Line& line) {
                 if (j < s.size() && oneOf(s[j], U"\"'")) ++j;
             } else if (j < s.size()) {
                 // Without a delimiter avoid e.g. "请输入密码" and "nameplate".
+                // In "Name it ... and leave ..." the verb introduces a
+                // setup instruction. Only skip this implicit field when
+                // a second verb confirms the reading. "Name: ..." still wins.
+                if (label.text == U"name" && line.gap(j) && s.substr(j,2) == U"it" &&
+                    j+2 < s.size() && line.gap(j+2)) {
+                    size_t k = s.find(U"and",j+3);
+                    if (k != View::npos && k-j < 48 && line.gap(k) && line.gap(k+3) &&
+                        (s.substr(k+3,5) == U"leave" || s.substr(k+3,4) == U"save" ||
+                         s.substr(k+3,5) == U"click")) continue;
+                }
                 bool numericField = label.kind == Kind::Birth || label.kind == Kind::Identity;
                 if (numericField && !digit(s[j]) && s[j] != U'*') continue;
                 if (!numericField && alpha(s[i]) && !line.gap(j) && word(s[j])) continue;

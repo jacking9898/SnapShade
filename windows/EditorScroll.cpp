@@ -88,14 +88,23 @@ void Editor::tickScroll() {
         ReleaseDC(nullptr,dc);
         if (!ok) throw std::runtime_error("capture");
         switch (stripImage->append(tile.pixels,w*4)) {
+        case snap::Join::Still:
         case snap::Join::Added: {
+            if (!stripImage->added()) {
+                SetWindowTextW(progress,ui::scrollStart());
+                break;
+            }
             EnableWindow(doneButton,TRUE);
             auto msg = std::to_wstring(stripImage->height()) + L" px · " + ui::scrollStart();
             SetWindowTextW(progress,msg.c_str());
             break;
         }
-        case snap::Join::Mismatch: SetWindowTextW(progress,ui::scrollMismatch()); break;
+        case snap::Join::Mismatch:
+            EnableWindow(doneButton,FALSE);
+            SetWindowTextW(progress,ui::scrollMismatch());
+            break;
         case snap::Join::Limit:
+            EnableWindow(doneButton,stripImage->added() > 0);
             KillTimer(hwnd,scrollTimer);
             SetWindowTextW(progress,ui::scrollLimit());
             break;
@@ -139,7 +148,7 @@ void Editor::reviewStrip() {
 }
 
 void Editor::finishScroll(bool accept) {
-    if (!scrolling()) return;
+    if (!scrolling() || (accept && !IsWindowEnabled(doneButton))) return;
     bool failed = false;
     if (accept && stripImage->added()) {
         try { reviewStrip(); }

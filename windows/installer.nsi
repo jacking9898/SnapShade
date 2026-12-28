@@ -1,15 +1,15 @@
 Unicode true
 RequestExecutionLevel user
 Name "SnapShade"
-OutFile "..\dist\SnapShade-0.1.14-win-x64-setup.exe"
+OutFile "..\dist\SnapShade-0.1.15-win-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\SnapShade"
 SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 ManifestDPIAware true
-VIProductVersion 0.1.14.0
+VIProductVersion 0.1.15.0
 VIAddVersionKey ProductName "SnapShade"
 VIAddVersionKey FileDescription "SnapShade"
-VIAddVersionKey FileVersion "0.1.14"
+VIAddVersionKey FileVersion "0.1.15"
 VIAddVersionKey LegalCopyright "SnapShade"
 
 !include "MUI2.nsh"
@@ -153,7 +153,7 @@ Section "SnapShade"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\SnapShade.lnk" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "DisplayName" "SnapShade"
-    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.14"
+    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.15"
     WriteRegStr HKCU "${UninstallKey}" "DisplayIcon" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

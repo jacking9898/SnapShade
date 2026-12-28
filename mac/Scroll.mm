@@ -49,7 +49,8 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
     NSTimer *_timer;
     SCContentFilter *_filter;
     SCStreamConfiguration *_config;
-    BOOL _waiting;
+    BOOL _waiting, _finishing;
+    int _misses;
 }
 
 - (void)invalidate {
@@ -69,7 +70,16 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
 
 - (void)cancel:(id)sender { [self complete:nullptr error:nil]; }
 - (void)finish:(id)sender {
-    if (!_strip || !_strip->added()) return;
+    if (!_completion || !_done.enabled || !_strip || !_strip->added()) return;
+    if (!_timer.isValid) { [self exportStrip]; return; } // Explicit size limit.
+    // A click can beat the last capture callback. Read the current viewport
+    // once more before handing the strip to the editor.
+    _done.enabled = NO;
+    _finishing = YES;
+    [self sample];
+}
+
+- (void)exportStrip {
     CGImageRef result = longImage(*_strip);
     [self complete:result error:result ? nil : tr(@"scroll.error")];
     if (result) CGImageRelease(result);
@@ -112,35 +122,54 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
 - (void)sample {
     if (_waiting || !_completion) return;
     _waiting = YES;
+    BOOL finalSample = _finishing;
     __weak ShadeScroll *owner = self;
     [SCScreenshotManager captureImageWithFilter:_filter configuration:_config
         completionHandler:^(CGImageRef image, NSError *__unused error) {
             if (image) CGImageRetain(image);
             dispatch_async(dispatch_get_main_queue(), ^{
-                [owner accept:image];
+                [owner accept:image finalSample:finalSample];
                 if (image) CGImageRelease(image);
             });
         }];
 }
 
-- (void)accept:(CGImageRef)image {
+- (void)accept:(CGImageRef)image finalSample:(BOOL)finalSample {
     _waiting = NO;
     if (!_completion) return;
     if (!image || CGImageGetWidth(image) != _config.width || CGImageGetHeight(image) != _config.height) {
         [self complete:nullptr error:tr(@"scroll.error")];
         return;
     }
-    switch (pushFrame(*_strip,image)) {
-        case snap::Join::First: case snap::Join::Still: break;
-        case snap::Join::Added:
-            _done.enabled = YES;
-            _status.stringValue = [NSString stringWithFormat:tr(@"scroll.height"), _strip->height()];
+    auto result = pushFrame(*_strip,image);
+    if (_finishing && !finalSample && result != snap::Join::Limit) {
+        [self sample];
+        return;
+    }
+    _finishing = NO;
+    switch (result) {
+        case snap::Join::First: case snap::Join::Still: case snap::Join::Added:
+            _misses = 0;
+            _done.enabled = _strip->added() > 0;
+            if (finalSample && _done.enabled) {
+                [self exportStrip];
+                return;
+            }
+            _status.stringValue = _done.enabled
+                ? [NSString stringWithFormat:tr(@"scroll.height"), _strip->height()]
+                : tr(@"scroll.hint");
             break;
         case snap::Join::Mismatch:
-            _status.stringValue = tr(@"scroll.mismatch");
+            // Keep Finish stable through transient changes. A confirmed
+            // gap still blocks export, including on the final read.
+            if (finalSample || ++_misses == 3) {
+                _done.enabled = NO;
+                _status.stringValue = tr(@"scroll.mismatch");
+            }
             break;
         case snap::Join::Limit:
             [_timer invalidate];
+            _done.enabled = _strip->added() > 0;
             _status.stringValue = tr(@"scroll.limit");
             break;
     }
@@ -150,7 +179,11 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
    completion:(void (^)(CGImageRef, NSString *))completion {
     _completion = [completion copy];
     NSScreen *screen = editor.screen;
-    if (!screen || !CGPreflightScreenCaptureAccess()) {
+    if (!screen) {
+        [self complete:nullptr error:tr(@"scroll.error")];
+        return;
+    }
+    if (!CGPreflightScreenCaptureAccess()) {
         [self complete:nullptr error:tr(@"scroll.permission")];
         return;
     }
@@ -175,6 +208,10 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
     _config.colorSpaceName = kCGColorSpaceSRGB;
     [editor orderOut:nil];
     [self showControls:screen region:area];
+    [self prepareDisplay:displayID retries:3];
+}
+
+- (void)prepareDisplay:(CGDirectDisplayID)displayID retries:(int)retries {
     __weak ShadeScroll *owner = self;
     [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:YES
         completionHandler:^(SCShareableContent *content, NSError *__unused error) {
@@ -187,13 +224,24 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
                 SCWindow *bar = nil;
                 for (SCWindow *window in content.windows)
                     if (window.windowID == session->_controls.windowNumber) bar = window;
+                // The window server may still be registering the new panel.
+                // Never sample without excluding it from a full-screen crop.
+                if (target && !bar && retries > 0) {
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100*NSEC_PER_MSEC),
+                                   dispatch_get_main_queue(), ^{
+                        ShadeScroll *pending = owner;
+                        if (pending && pending->_completion)
+                            [pending prepareDisplay:displayID retries:retries-1];
+                    });
+                    return;
+                }
                 if (!target || !bar) {
-                    [session complete:nullptr error:tr(@"scroll.error")];
+                    [session complete:nullptr error:tr(target ? @"scroll.controls" : @"scroll.error")];
                     return;
                 }
                 session->_filter = [[SCContentFilter alloc] initWithDisplay:target excludingWindows:@[bar]];
                 session->_status.stringValue = tr(@"scroll.hint");
-                session->_timer = [NSTimer scheduledTimerWithTimeInterval:.20 repeats:YES
+                session->_timer = [NSTimer scheduledTimerWithTimeInterval:1./30 repeats:YES
                     block:^(NSTimer *__unused timer) { [owner sample]; }];
                 [session sample];
             });

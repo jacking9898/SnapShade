@@ -418,6 +418,7 @@ void FinishRecognizer(void) {
     NSRect _imageBox, _selection, _toolbar;
     ShadeButton *_hoverButton;
     NSRect _hoverLabel;
+    NSString *_scrollNotice;
     NSArray<NSValue *> *_windowTargets;
     NSRect _windowPreview;
     NSPoint _start, _end;
@@ -631,13 +632,24 @@ void FinishRecognizer(void) {
     _hoverLabel = NSZeroRect;
     if (!button) return;
 
-    CGFloat width = MIN(labelWidth(button.accessibilityLabel, 13)+22, MAX(1.,NSWidth(self.bounds)-12));
-    CGFloat x = std::clamp(round(NSMidX(button.frame)-width/2), 6., MAX(6.,NSWidth(self.bounds)-width-6));
+    _hoverLabel = [self captionRect:button.accessibilityLabel anchor:button.frame];
+    [self setNeedsDisplayInRect:NSInsetRect(_hoverLabel,-16,-16)];
+}
+
+- (NSRect)captionRect:(NSString *)text anchor:(NSRect)anchor {
+    CGFloat width = MIN(labelWidth(text, 13)+22, MAX(1.,NSWidth(self.bounds)-12));
+    CGFloat x = std::clamp(round(NSMidX(anchor)-width/2), 6., MAX(6.,NSWidth(self.bounds)-width-6));
     CGFloat y = NSMinY(_toolbar)-36;
     if (y < 6 || (NSMinY(_toolbar) >= NSMaxY(_selection) && NSMaxY(_toolbar)+42 <= NSHeight(self.bounds)))
         y = NSMaxY(_toolbar)+6;
-    _hoverLabel = NSMakeRect(x, y, width, 30);
-    [self setNeedsDisplayInRect:NSInsetRect(_hoverLabel,-16,-16)];
+    return NSMakeRect(x, y, width, 30);
+}
+
+- (void)showScrollNotice:(NSString *)message {
+    _scrollNotice = message;
+    self.needsDisplay = YES;
+    NSAccessibilityPostNotificationWithUserInfo(self, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey:message, NSAccessibilityPriorityKey:@(NSAccessibilityPriorityHigh)});
 }
 
 - (void)mouseMoved:(NSEvent *)event {
@@ -1013,7 +1025,12 @@ void FinishRecognizer(void) {
             [NSBezierPath fillRect:NSMakeRect(NSMinX(_buttons[maskTool].frame)-6, NSMinY(_toolbar)+13, 1, 20)];
         for (CGFloat x : {NSMinX(_buttons[undoTool].frame)-6, NSMinX(_buttons[cancelTool].frame)-5})
             [NSBezierPath fillRect:NSMakeRect(x, NSMinY(_toolbar)+13, 1, 20)];
-        if (_hoverButton) {
+        // Recognition can refresh the status, and narrow toolbars omit it.
+        if (_scrollNotice && (!_hoverButton || _hoverButton == _buttons[scrollTool])) {
+            NSRect notice = [self captionRect:_scrollNotice anchor:_buttons[scrollTool].frame];
+            badge(notice, 8);
+            label(_scrollNotice, notice, NSColor.whiteColor, 13);
+        } else if (_hoverButton) {
             badge(_hoverLabel, 8);
             label(_hoverButton.accessibilityLabel, _hoverLabel, NSColor.whiteColor, 13);
         }
@@ -1050,6 +1067,10 @@ void FinishRecognizer(void) {
 
 - (void)mouseDown:(NSEvent *)event {
     if (_textPreview) return;
+    if (_scrollNotice) {
+        _scrollNotice = nil;
+        self.needsDisplay = YES;
+    }
     [self showToolName:nil];
     if (_drag.action != Action::none) return;
     if (event.modifierFlags & NSEventModifierFlagControl) { [self rightMouseDown:event]; return; }
@@ -1276,11 +1297,11 @@ void FinishRecognizer(void) {
     if (!_marks.empty() || std::any_of(_history.begin(), _history.end(), [](const auto &edit) {
         return std::holds_alternative<Edit>(edit);
     })) {
-        _status = editorText(@"scroll.before");
-        self.needsDisplay = YES;
+        [self showScrollNotice:editorText(@"scroll.before")];
         NSBeep();
         return;
     }
+    _scrollNotice = nil;
     _session = [ShadeScroll new];
     __weak ShadeCanvas *weakView = self;
     [_session begin:self.window crop:[self pixels:_selection] source:_frame->image
@@ -1312,8 +1333,7 @@ void FinishRecognizer(void) {
     } else {
         [self refresh];
         if (error) {
-            _status = error;
-            self.needsDisplay = YES;
+            [self showScrollNotice:error];
             NSBeep();
         }
     }

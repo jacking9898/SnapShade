@@ -134,8 +134,8 @@ inline constexpr Text textEmpty{L"No visible text. Clipboard unchanged.", L"没�
 inline constexpr Text textReview{L"Masked and partial blocks omitted. Copy this text?", L"已跳过打码和超出选区的文字块。复制这些文字？", L"已略過遮罩及超出選取範圍的文字區塊。複製這些文字？"};
 inline constexpr Text scrollHint{L"Scroll first, then edit", L"先滚动，再标注", L"先捲動，再標註"};
 inline constexpr Text scrollStart{L"Scroll down slowly · Alt+A finishes", L"在选区内缓慢向下滚动", L"在選取範圍內緩慢向下捲動"};
-inline constexpr Text scrollMismatch{L"No match · Scroll back a little", L"未对齐，请往回滚一点", L"未對齊，請往回捲動一點"};
-inline constexpr Text scrollLimit{L"Limit reached · Finish or cancel", L"已达上限，请完成或取消", L"已達上限，請完成或取消"};
+inline constexpr Text scrollMismatch{L"Paused · Return to last overlap", L"拼接暂停 · 请回到上个画面", L"拼接暫停 · 請回到上個畫面"};
+inline constexpr Text scrollLimit{L"Limit · Finish saves partial image", L"已到上限 · 仅保留已拼接部分", L"已達上限 · 僅保留已拼接部分"};
 inline constexpr Text scrollFailed{L"Choose a larger scrolling area and retry.", L"请扩大选区或重新开始滚动截图。", L"請擴大選取範圍或重新捲動截圖。"};
 inline constexpr Text scrollDone{L"Finish", L"完成", L"完成"};
 inline constexpr Text scrollCancel{L"Cancel", L"取消", L"取消"};
