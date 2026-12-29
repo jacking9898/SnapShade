@@ -149,6 +149,176 @@ static int run(int scale, int iterations, bool dense) {
     return missed;
 }
 
+// A mask must cover a whole value without spilling into controls or help.
+static int checkProfile(const char *name, int scale, const snap::Result& result,
+                        const std::vector<NSRect>& expected, int verticalPad = 10) {
+    auto remaining = result.boxes;
+    int missed = 0;
+    for (auto r : expected) {
+        auto it = std::find_if(remaining.begin(),remaining.end(),[&](snap::Rect b) {
+            NSRect mask = NSMakeRect(double(b.x)/scale,double(b.y)/scale,
+                                     double(b.w)/scale,double(b.h)/scale);
+            return NSContainsRect(mask,r) && NSContainsRect(NSInsetRect(r,-12,-verticalPad),mask);
+        });
+        if (it == remaining.end()) {
+            printf("  missing value at y=%.0f\n",r.origin.y);
+            ++missed;
+        } else remaining.erase(it);
+    }
+    for (auto b : remaining) printf("  unexpected mask at %d/%d\n",b.x/scale,b.y/scale);
+    printf("%s %dx: %zu masks, %d missed, %zu extra\n",name,scale,result.boxes.size(),missed,remaining.size());
+    return missed || !remaining.empty();
+}
+
+static int accountSettings(int scale) {
+    int w = 1512*scale, h = 875*scale;
+    std::vector<uint8_t> pixels(w*h*4);
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(pixels.data(), w, h, 8, w*4, space,
+        uint32_t(kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(space);
+    [NSGraphicsContext saveGraphicsState];
+    CGContextTranslateCTM(ctx, 0, h);
+    CGContextScaleCTM(ctx, scale, -scale);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+    fill(0x181818, NSMakeRect(0,0,1512,875));
+    fill(0x212121, NSMakeRect(0,0,272,875));
+    draw(@"Account",40,255,16,0xffffff);
+    draw(@"Parental controls",40,285,16,0xffffff);
+    draw(@"Account",503,110,26,0xffffff);
+    draw(@"Review your account details",503,152,15,0xaaaaaa);
+    draw(@"Details",503,215,16,0xffffff,true);
+    NSArray *labels = @[@"Name", @"Username", @"Email", @"Plan", @"Age", @"Delete account"];
+    NSArray *help = @[@"The name used on your account", @"Your unique handle on ChatGPT",
+        @"The email address linked to your account", @"The plan for your current workspace",
+        @"The age range used to apply account safeguards", @"Permanently delete your account and data"];
+    NSArray *values = @[@"Riley Chen", @"sunset.canvas", @"sample@example.org", @"Pro", @"18 or older", @"Delete"];
+    std::vector<NSRect> expected;
+    for (int i=0; i<6; ++i) {
+        int y = 252 + 75*i;
+        fill(0x303030, NSMakeRect(503,y,768,1));
+        draw(labels[i],503,y+15,15,0xffffff,true);
+        draw(help[i],503,y+40,15,0xaaaaaa);
+        int end = i == 2 ? 1246 : 1271;
+        CGFloat width = [values[i] sizeWithAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:15]}].width;
+        auto r = draw(values[i],end-ceil(width),y+28,15,0xffffff);
+        if (i < 3) expected.push_back(r);
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRelease(ctx);
+    auto result = snap::detect(pixels.data(),w,h,w*4);
+    return checkProfile("Account settings",scale,result,expected);
+}
+
+// Pairing must survive different fonts, offsets and column widths. All
+// values are fictional. Check the whole value and reject extra stickers.
+static int profileVariants(int scale, bool light) {
+    int w = 1120*scale, h = 1620*scale;
+    std::vector<uint8_t> pixels(w*h*4);
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(pixels.data(),w,h,8,w*4,space,
+        uint32_t(kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(space);
+    [NSGraphicsContext saveGraphicsState];
+    CGContextTranslateCTM(ctx,0,h);
+    CGContextScaleCTM(ctx,scale,-scale);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+    int fg = light ? 0x222222 : 0xeeeeee;
+    int muted = light ? 0x575757 : 0xaaaaaa;
+    fill(light ? 0xffffff : 0x161616,NSMakeRect(0,0,1120,1620));
+    std::vector<NSRect> expected;
+    auto row = [&](int y, NSString* key, NSString* details, NSString* value, bool sensitive,
+                   int offset, int left, bool action = false) {
+        draw(key,72,y,16,fg,true);
+        if (details) draw(details,72,y+27,15,muted);
+        if (value) {
+            auto r = draw(value,left,y+offset,16,fg);
+            if (sensitive) expected.push_back(r);
+        }
+        if (action) draw(@"Edit",1010,y+offset,16,fg);
+    };
+    row(36,@"Full name",@"The name shown on your profile",@"Robin Taylor",true,12,657,true);
+    row(119,@"Username",@"Choose a unique handle",@"riley_sun",true,12,657,true);
+    row(202,@"Email address",@"Used for sign-in and recovery",@"demo@example.org",true,12,657,true);
+    row(285,@"Plan",@"Manage your account settings",@"Team",false,12,657);
+    row(365,@"姓名",nil,@"林小雨",true,0,802);
+    row(425,@"用户名",nil,@"spring.snow",true,0,802);
+    row(485,@"订阅方案",nil,@"普通版",false,0,802);
+    row(560,@"Name",@"Visible to your team",@"Casey Gray",true,10,725);
+    row(631,@"Username",@"Shown on your profile",@"Not set",false,10,725);
+    row(715,@"Email",@"Receive account updates",@"Add",false,10,725);
+    // At 2x the OCR overlap is centered at y=810 points.
+    row(795,@"Email",nil,@"seam@example.org",true,0,725);
+    // A separate section with only one sensitive row and no sibling cue.
+    row(920,@"Display name",@"The name visible to others",@"Avery Snow",true,13,852);
+    row(1000,@"Language",@"Select a language",@"English",false,13,852);
+    row(1080,@"Account",@"Review your account preferences",@"Manage",false,13,852);
+    row(1160,@"Notifications",@"Email notifications",@"Enabled",false,13,852);
+    // Right-aligned values in another section, with widely different widths.
+    row(1290,@"Name",nil,@"Morgan Avery Quinn",true,0,840);
+    row(1350,@"Username",nil,@"river_72",true,0,923);
+    row(1410,@"Email",nil,@"未设置",false,0,950);
+    // Compact controls use the normal same-baseline recognizer too.
+    row(1480,@"Username",nil,@"Edit",false,0,270);
+    row(1545,@"Name",nil,@"Robin",true,0,270);
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRelease(ctx);
+    auto result = snap::detect(pixels.data(),w,h,w*4);
+    if (scale == 2) {
+        auto stitched = snap::scanCapture(pixels.data(),w,h,w*4,true);
+        auto visible = snap::visibleText(stitched.runs,{0,0,w,h},stitched.boxes);
+        if (visible.find("example.org") != std::string::npos) return 1;
+        if (checkProfile(light ? "Stitched light" : "Stitched dark",scale,stitched,expected)) return 1;
+    }
+    return checkProfile(light ? "Profile light" : "Profile dark",scale,result,expected);
+}
+
+// Independent cells in a network grid are not a name/value pair.
+// Keep actual values in the grid and a nearby profile field protected.
+static int networkGrid(int scale, bool light) {
+    int w = 760*scale, h = 385*scale;
+    std::vector<uint8_t> pixels(w*h*4);
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(pixels.data(),w,h,8,w*4,space,
+        uint32_t(kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(space);
+    [NSGraphicsContext saveGraphicsState];
+    CGContextTranslateCTM(ctx,0,h);
+    CGContextScaleCTM(ctx,scale,-scale);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+    int fg = light ? 0x253138 : 0xe0e6e7;
+    int rule = light ? 0xc1cdcf : 0x405457;
+    fill(light ? 0xffffff : 0x171d1e,NSMakeRect(0,0,760,385));
+    fill(light ? 0xf0f3f4 : 0x1c2628,NSMakeRect(70,90,576,27));
+    for (int x : {70,211,275,356,446,501,646}) fill(rule,NSMakeRect(x,90,1,140));
+    for (int y : {90,117,145,173,201,229}) fill(rule,NSMakeRect(70,y,576,1));
+    NSArray *headings = @[@"Name", @"Status", @"Type", @"Initiator", @"Size", @"Time"];
+    int col[] = {76,216,280,361,451,506};
+    for (int i=0; i<6; ++i) draw(headings[i],col[i],96,12,fg);
+    draw(@"response.json",76,123,12,fg);
+    draw(@"200",216,123,12,fg);
+    draw(@"fetch",280,123,12,fg);
+    draw(@"index.js",361,123,12,fg);
+    draw(@"4 kB",451,123,12,fg);
+    draw(@"120 ms",506,123,12,fg);
+    std::vector<NSRect> expected;
+    expected.push_back(draw(@"test@example.org",76,152,12,fg));
+    draw(@"Name",76,273,16,fg);
+    expected.push_back(draw(@"Jamie Taylor",218,273,16,fg));
+    // A neighboring grid must not turn the nearby real name into a title.
+    for (int x : {380,466,550}) fill(rule,NSMakeRect(x,258,1,60));
+    draw(@"Region",386,273,16,fg);
+    draw(@"Count",472,273,16,fg);
+    draw(@"Name:",76,329,16,fg);
+    expected.push_back(draw(@"Alex Jordan",218,329,16,fg));
+    for (int x : {211,380,466}) fill(rule,NSMakeRect(x,315,1,60));
+    draw(@"Region",386,329,16,fg);
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRelease(ctx);
+    auto result = snap::detect(pixels.data(),w,h,w*4);
+    return checkProfile(light ? "Grid light" : "Grid dark",scale,result,expected,14);
+}
+
 // Free text without field names, plus a credential embedded on a single line.
 static int darkScreen() {
     constexpr int w = 1440, h = 900;
@@ -201,6 +371,14 @@ int main(int argc, char** argv) {
             misses += run(2,n,false);
             misses += run(2,n,true);
             misses += darkScreen();
+            misses += accountSettings(1);
+            misses += accountSettings(2);
+            for (int scale : {1,2}) {
+                misses += profileVariants(scale,true);
+                misses += profileVariants(scale,false);
+                misses += networkGrid(scale,false);
+                misses += networkGrid(scale,true);
+            }
             return misses ? 1 : 0;
         } catch (const std::exception& ex) {
             fprintf(stderr,"Inference failed: %s\n",ex.what());

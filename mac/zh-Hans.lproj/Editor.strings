@@ -44,6 +44,7 @@
 "scroll.height" = "已拼接 %d 像素 · 可继续滚动";
 "scroll.mismatch" = "拼接暂停 · 请回到上个画面";
 "scroll.limit" = "已到上限 · 仅保留已拼接部分";
+"scroll.interrupted" = "抓取中断 · 点完成保留已拼接部分";
 "scroll.error" = "滚动截图中断，请重新点击滚动截图";
 "scroll.controls" = "无法连接滚动浮条，请重试";
 "scroll.cancel" = "取消";

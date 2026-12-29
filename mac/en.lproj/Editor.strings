@@ -44,6 +44,7 @@
 "scroll.height" = "%d px · Keep scrolling or finish";
 "scroll.mismatch" = "Paused · Return to last overlap";
 "scroll.limit" = "Limit · Finish saves partial image";
+"scroll.interrupted" = "Interrupted · Finish keeps partial";
 "scroll.error" = "Capture stopped. Click Scrolling Capture to retry";
 "scroll.controls" = "Could not connect to the floating controls. Try again";
 "scroll.cancel" = "Cancel";

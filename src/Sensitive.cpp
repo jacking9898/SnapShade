@@ -59,8 +59,8 @@ struct Label { View text; Kind kind; };
 constexpr Label labels[] = {
     {U"收件人姓名", Kind::Name}, {U"真实姓名", Kind::Name}, {U"姓名拼音", Kind::Name},
     {U"联系人", Kind::Name}, {U"收件人", Kind::Name}, {U"收货人", Kind::Name},
-    {U"持卡人", Kind::Name}, {U"姓名", Kind::Name},
-    {U"fullname", Kind::Name}, {U"name", Kind::Name},
+    {U"持卡人", Kind::Name}, {U"姓名", Kind::Name}, {U"昵称", Kind::Name},
+    {U"displayname", Kind::Name}, {U"fullname", Kind::Name}, {U"name", Kind::Name},
     {U"家庭住址", Kind::Address}, {U"通讯地址", Kind::Address},
     {U"居住地址", Kind::Address}, {U"收货地址", Kind::Address}, {U"收件地址", Kind::Address},
     {U"详细地址", Kind::Address}, {U"住址", Kind::Address}, {U"地址", Kind::Address},
@@ -79,9 +79,10 @@ constexpr Label labels[] = {
     {U"验证码", Kind::Number}, {U"ip地址", Kind::Number}, {U"ip", Kind::Number},
     {U"phonenumber", Kind::Number}, {U"phone", Kind::Number}, {U"tel", Kind::Number},
     {U"mobile", Kind::Number}, {U"cardnumber", Kind::Number}, {U"ssn", Kind::Number},
-    {U"电子邮箱", Kind::Account}, {U"邮箱", Kind::Account}, {U"邮件地址", Kind::Account},
+    {U"电子邮箱", Kind::Account}, {U"邮箱地址", Kind::Account}, {U"邮箱", Kind::Account}, {U"邮件地址", Kind::Account},
     {U"用户名", Kind::Account}, {U"账号", Kind::Account}, {U"帐号", Kind::Account},
-    {U"微信号", Kind::Account}, {U"username", Kind::Account}, {U"email", Kind::Account},
+    {U"微信号", Kind::Account}, {U"username", Kind::Account},
+    {U"emailaddress", Kind::Account}, {U"email", Kind::Account},
     {U"e-mail", Kind::Account}, {U"account", Kind::Account},
     {U"登录密码", Kind::Secret}, {U"密码", Kind::Secret}, {U"口令", Kind::Secret},
     {U"密钥", Kind::Secret}, {U"令牌", Kind::Secret}, {U"凭证", Kind::Secret},
@@ -95,6 +96,51 @@ constexpr Label labels[] = {
 };
 
 struct Field { size_t start, value; Kind kind; bool explicitValue; };
+
+// Implicit English fields can also occur in UI help. Match the prose
+// around the cue, never suppress the rest of the line (e.g. a real email).
+bool helpText(const Line& line, const Label& label, size_t i, size_t j) {
+    View s = line.s;
+    if (label.kind != Kind::Name && label.kind != Kind::Account) return false;
+    auto tail = s.substr(j);
+    if (han(s[i])) {
+        if (label.text == U"邮箱" && tail.substr(0,2) == U"通知") return true;
+        return tail.substr(0,2) == U"用于" || tail.substr(0,3) == U"仅用于";
+    }
+    if (!line.gap(i) || !line.gap(j)) return false;
+    auto follows = [&](View word) {
+        return i >= word.size() && line.gap(i-word.size()) &&
+               s.substr(i-word.size(),word.size()) == word;
+    };
+    auto startsWith = [&](View prefix) {
+        return tail.substr(0,prefix.size()) == prefix &&
+               (tail.size() == prefix.size() || line.gap(j+prefix.size()) || !word(tail[prefix.size()]));
+    };
+    // OCR can split help text mid-word at a sticker or crop.
+    if (label.text == U"email" && follows(U"the")) {
+        constexpr View address = U"address";
+        for (size_t n = 4; n <= address.size(); ++n)
+            if (startsWith(address.substr(0,n))) return true;
+    }
+    auto anyNext = [&](std::initializer_list<View> words) {
+        return std::any_of(words.begin(),words.end(),startsWith);
+    };
+    if (label.text == U"account") {
+        if (follows(U"delete") || follows(U"apply") ||
+            (follows(U"for") && startsWith(U"recovery"))) return true;
+        if (follows(U"your") || follows(U"review") || follows(U"manage") || follows(U"receive"))
+            return anyNext({U"details", U"settings", U"preferences", U"information", U"and", U"data",
+                            U"is", U"recovery", U"updates", U"access", U"security"});
+    }
+    if ((label.text == U"email" || label.text == U"e-mail") &&
+        anyNext({U"notifications", U"preferences", U"settings"})) return true;
+    if (label.text == U"emailaddress" && startsWith(U"is")) return true;
+    // Descriptive clauses after a field, e.g. "The name visible to ...".
+    if (follows(U"the") || follows(U"display") || follows(U"your") || follows(U"unique"))
+        return anyNext({U"used", U"shown", U"associated", U"linked", U"that", U"you",
+                        U"visible", U"displayed", U"on", U"for", U"we"});
+    return false;
+}
 
 std::vector<Field> fields(const Line& line) {
     const View s = line.s;
@@ -111,6 +157,10 @@ std::vector<Field> fields(const Line& line) {
                 ++j;
                 if (j < s.size() && oneOf(s[j], U"\"'")) ++j;
             } else if (j < s.size()) {
+                if (helpText(line,label,i,j)) {
+                    i = j-1; // Consume the entire cue, including "address" in "email address".
+                    break;
+                }
                 // Without a delimiter avoid e.g. "请输入密码" and "nameplate".
                 // In "Name it ... and leave ..." the verb introduces a
                 // setup instruction. Only skip this implicit field when
@@ -325,6 +375,25 @@ size_t secretEnd(View s, size_t start) {
 
 bool isSensitiveLabel(const std::string& text) {
     return singleLabel(Line(text)) != nullptr;
+}
+
+bool isProfileLabel(const std::string& text, bool bareOnly) {
+    Line line(text);
+    const auto* label = singleLabel(line);
+    if (bareOnly && label && label->text != line.s) return false;
+    // "Account" alone is frequently a page title or sidebar entry.
+    return label && (label->kind == Kind::Name ||
+                     (label->kind == Kind::Account && label->text != U"account"));
+}
+
+// Suppress standalone actions and empty states only when inferring a
+// value from layout. Explicit fields and independent patterns still win.
+bool isProfilePlaceholder(const std::string& text) {
+    Line line(text);
+    View s = line.s;
+    return s == U"notset" || s == U"notprovided" || s == U"add" || s == U"edit" ||
+           s == U"change" || s == U"未设置" || s == U"未填写" || s == U"添加" ||
+           s == U"编辑" || s == U"修改";
 }
 
 bool isBirthLabel(const std::string& text) {

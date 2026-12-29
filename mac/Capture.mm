@@ -124,6 +124,8 @@ static BOOL denied(NSError *error) {
 }
 
 - (void)screenshot:(SCContentFilter *)filter screen:(NSScreen *)screen {
+    // Apply the same display policy to both direct capture and system selection.
+    if (@available(macOS 14.2, *)) filter.includeMenuBar = YES;
     SCStreamConfiguration *config = [SCStreamConfiguration new];
     config.width = lround(screen.frame.size.width * screen.backingScaleFactor);
     config.height = lround(screen.frame.size.height * screen.backingScaleFactor);

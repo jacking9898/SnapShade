@@ -1,10 +1,12 @@
 // Hidden-window tests. No screen capture, pasteboard calls or model downloads.
 #import "../Pin.h"
+#import "../Scroll.h"
 #import "../Canvas.h"
 #import "../Localization.h"
 #include "SnapShade.hpp"
 #include "Sticker.hpp"
 #include <cassert>
+#include "../WindowShape.hpp"
 
 namespace snap {
 void warmup(const std::string &) {}
@@ -29,6 +31,8 @@ Result detect(const uint8_t *pixels, int width, int height, int stride) {
 - (void)selectAll:(id)sender;
 - (void)reselect:(id)sender;
 - (NSRect)region;
+- (CGRect)pixels:(NSRect)box;
+- (NSRect)points:(CGRect)rect;
 - (void)undo:(id)sender;
 - (void)chooseTool:(NSButton *)sender;
 - (void)finishText:(BOOL)commit;
@@ -299,6 +303,103 @@ static void checkToolNames(ShadePanel *panel, CGImageRef image) {
     assert(rgb(preview(canvas),x,y) == rgb(before,x,y));
 }
 
+// Feed synthetic viewports to the same callback used by ScreenCaptureKit.
+// A suspended or late callback must never discard or extend a paused strip.
+@interface ShadeScroll (Test)
+- (BOOL)seed:(CGImageRef)image crop:(CGRect)crop;
+- (void)accept:(CGImageRef)image finalSample:(BOOL)finalSample;
+- (void)sample;
+- (void)finish:(id)sender;
+@end
+
+static void checkInterruptedScroll() {
+    constexpr int w = 216, h = 240, step = 68;
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(nullptr,w,h+2*step,8,w*4,space,
+        kCGBitmapByteOrder32Little | uint32_t(kCGImageAlphaNoneSkipFirst));
+    CGColorSpaceRelease(space);
+    for (int y=0; y<h+2*step; ++y) {
+        CGContextSetRGBFillColor(ctx,(y*13%227)/255.,.25,.4,1);
+        CGContextFillRect(ctx,CGRectMake(0,y,w,1));
+        CGContextSetRGBFillColor(ctx,.8,.9,.3,1);
+        CGContextFillRect(ctx,CGRectMake(18+y*17%130,y,52,1));
+    }
+    auto page = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    auto first = CGRectMake(0,0,w,h);
+    auto second = CGImageCreateWithImageInRect(page,CGRectMake(0,step,w,h));
+    auto third = CGImageCreateWithImageInRect(page,CGRectMake(0,2*step,w,h));
+    enum class Scenario { startup, recovered, interrupted, timeout, resized };
+    for (auto scenario : {Scenario::startup, Scenario::recovered, Scenario::interrupted,
+                          Scenario::timeout, Scenario::resized}) {
+        auto session = [ShadeScroll new];
+        auto done = [NSButton new];
+        done.enabled = NO;
+        auto status = [NSTextField labelWithString:@""];
+        auto timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *) {}];
+        __block int completed = 0;
+        __block CGImageRef retained = nullptr;
+        auto callback = ^(CGImageRef image, NSString *error) {
+            ++completed;
+            if (scenario == Scenario::startup) assert(!image && error);
+            else {
+                size_t added = scenario == Scenario::recovered ? 2*step : step;
+                assert(!error && image && CGImageGetHeight(image) == h+added);
+                retained = CGImageRetain(image);
+            }
+        };
+        assert([session seed:page crop:first]);
+        [session setValue:timer forKey:@"timer"];
+        [session setValue:done forKey:@"done"];
+        [session setValue:status forKey:@"status"];
+        [session setValue:[callback copy] forKey:@"completion"];
+        if (scenario != Scenario::startup) {
+            [session accept:second finalSample:NO];
+            assert(done.enabled && !completed);
+        }
+        if (scenario == Scenario::timeout) {
+            [session setValue:@YES forKey:@"waiting"];
+            [session setValue:@(NSProcessInfo.processInfo.systemUptime-5) forKey:@"requestTime"];
+            [session sample];
+        } else if (scenario == Scenario::resized) {
+            [session accept:page finalSample:NO];
+        } else {
+            for (int n=0; n<2; ++n) [session accept:nullptr finalSample:NO];
+            assert(!completed && timer.isValid);
+            if (scenario == Scenario::recovered) {
+                [session accept:third finalSample:YES];
+                assert(completed == 1 && retained);
+                CGImageRelease(retained);
+                continue;
+            }
+            [session accept:nullptr finalSample:YES];
+        }
+        assert(!timer.isValid);
+        if (scenario != Scenario::startup) {
+            assert(!completed && done.enabled);
+            assert([status.stringValue isEqual:ShadeText(@"scroll.interrupted",@"Editor")]);
+            [session accept:third finalSample:YES];
+            assert(!completed);
+            [session finish:nil];
+            // PNG export/recognition can outlive the scroll session.
+            assert(retained);
+            auto data = CGDataProviderCopyData(CGImageGetDataProvider(retained));
+            assert(data && CFDataGetLength(data) == w*4*(h+step));
+            auto original = CGDataProviderCopyData(CGImageGetDataProvider(page));
+            // Both images use BGRX. Only the three color bytes are defined.
+            for (int i=0; i<w*(h+step); ++i)
+                assert(!memcmp(CFDataGetBytePtr(data)+4*i,CFDataGetBytePtr(original)+4*i,3));
+            CFRelease(original);
+            CFRelease(data);
+            CGImageRelease(retained);
+        }
+        assert(completed == 1);
+    }
+    CGImageRelease(second);
+    CGImageRelease(third);
+    CGImageRelease(page);
+}
+
 static void checkLongReview(ShadePanel *panel, CGImageRef image) {
     ShadeCanvas *original = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
     panel.contentView = original;
@@ -332,6 +433,14 @@ static void checkLongReview(ShadePanel *panel, CGImageRef image) {
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
     assert(tool(editor,@selector(extractText:)).enabled);
     assert([[editor selectedText] isEqual:@"visible\nvisible\nvisible"]);
+    // This canvas is scaled down and centered with fractional margins.
+    // Converting an aligned selection twice must not add adjacent pixels.
+    for (int i=1; i<150; ++i) {
+        CGRect crop = CGRectMake(i,i*21,140,181);
+        assert(CGRectEqualToRect([editor pixels:[editor points:crop]],crop));
+    }
+    CGRect partial = CGRectMake(20.25,23.75,130.5,80.5);
+    assert(CGRectEqualToRect([editor pixels:[editor points:partial]],CGRectIntegral(partial)));
     auto png = output(editor,321,4097);
     assert(rgb(png,50,20) != 0x0000ff);
     assert(rgb(png,50,4096) == 0x0000ff);
@@ -506,6 +615,181 @@ static void checkCrop(ShadeCanvas *canvas) {
     checkSticker(output(canvas), nil, {800, 400, 60, 60});
     [canvas undo:nil];
     [canvas undo:nil];
+}
+
+static void checkMenuBarSelection(ShadePanel *panel, CGImageRef image) {
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:NSMakeRect(0,0,800,500)];
+    panel.contentView = canvas;
+    NSRect bar = NSMakeRect(0,0,800,22);
+    NSRect full = canvas.bounds;
+    [canvas setWindowTargets:@[[NSValue valueWithRect:bar], [NSValue valueWithRect:full]]
+              initialPointer:{0,0}];
+    assert(NSEqualRects(canvas.region,bar));
+    [canvas mouseMoved:event(canvas,{799,21},NSEventTypeMouseMoved)];
+    assert(NSEqualRects(canvas.region,bar));
+    [canvas mouseMoved:event(canvas,{799,22},NSEventTypeMouseMoved)];
+    assert(NSEqualRects(canvas.region,full));
+    click(canvas,{731,12});
+    assert(NSEqualRects(canvas.region,bar));
+    snap::Result empty{};
+    [canvas finish:&empty];
+    output(canvas,1600,44);
+    [canvas reselect:nil];
+    drag(canvas,{40,2},{180,19});
+    output(canvas,280,34);
+}
+
+// A system alert can include a transparent hit area around the visible
+// surface. Simulate the composited desktop, not an image with alpha.
+static void checkDialogSelection(ShadePanel *panel, CGImageRef image) {
+    NSRect bounds = NSMakeRect(0,0,CGImageGetWidth(image)/2.,CGImageGetHeight(image)/2.);
+    ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:bounds];
+    panel.contentView = canvas;
+    NSRect box = NSMakeRect(75,75,260,384);
+    NSPoint middle = {205,267};
+    [canvas setWindowTargets:@[[NSValue valueWithRect:bounds]] initialPointer:middle];
+    assert(NSEqualRects(canvas.region,box));
+    [canvas mouseMoved:event(canvas,{76,76},NSEventTypeMouseMoved)];
+    assert(NSIsEmptyRect(canvas.region));
+    [canvas mouseMoved:event(canvas,{50,200},NSEventTypeMouseMoved)];
+    assert(NSIsEmptyRect(canvas.region));
+    click(canvas,middle);
+    snap::Result result{};
+    result.runs = {{{150,150,12,12},"outside"}, {{310,500,32,18},"inside"}};
+    [canvas finish:&result];
+    assert([canvas.selectedText isEqualToString:@"inside"]);
+    auto checkCorners = [&] {
+        auto imageRep = output(canvas,520,768);
+        assert(imageRep.hasAlpha);
+        for (int x : {0,10,509,519}) {
+            for (int y : {0,10,757,767}) {
+                NSUInteger components[4] = {};
+                [imageRep getPixel:components atX:x y:y];
+                assert(!components[3]);
+            }
+        }
+        rgb(imageRep,260,384);
+        rgb(imageRep,260,0);
+        rgb(imageRep,0,384);
+    };
+    checkCorners();
+    drag(canvas,{335,459},{348,469});
+    rgb(output(canvas,546,788),0,0);
+    [canvas undo:nil];
+    checkCorners();
+    [canvas reselect:nil];
+    [canvas setWindowTargets:@[[NSValue valueWithRect:box]] initialPointer:middle];
+    click(canvas,middle);
+    checkCorners();
+    [canvas reselect:nil];
+    drag(canvas,{75,75},{335,459});
+    rgb(output(canvas,520,768),0,0);
+    assert([canvas.selectedText containsString:@"outside"]);
+}
+
+// Test visible geometry independently of the hover/click pipeline.
+static int shapeCases() {
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    int failures = 0;
+    for (int scale : {1,2}) {
+        CGRect frame = CGRectMake(19*scale,33*scale,420*scale,360*scale);
+        int w = 510*scale, h = 460*scale;
+        auto ctx = CGBitmapContextCreate(nullptr,w,h,8,0,space,kCGImageAlphaNoneSkipLast);
+        CGContextTranslateCTM(ctx,0,h);
+        CGContextScaleCTM(ctx,scale,-scale);
+        auto panel = [&](CGRect rect, int radius, double gray) {
+            CGContextSetGrayFillColor(ctx,gray,1);
+            auto path = CGPathCreateWithRoundedRect(rect,radius,radius,nullptr);
+            CGContextAddPath(ctx,path);
+            CGContextFillPath(ctx);
+            CGPathRelease(path);
+        };
+        auto check = [&](const char *name,int mx,int my,int radius,double bg,double face,bool crop,
+                         bool outer = false, bool occluded = false) {
+            CGContextSetGrayFillColor(ctx,bg,1);
+            CGContextFillRect(ctx,CGRectMake(0,0,510,460));
+            if (outer) {
+                panel(CGRectMake(19,33,420,360),0,.8);
+                panel(CGRectMake(20,34,418,358),0,bg);
+            }
+            auto bounds = CGRectMake(19+mx,33+my,420-2*mx,360-2*my);
+            panel(bounds,radius,face);
+            if (mx == 0 && my == 0 && radius) {
+                // Interior highlight strips are part of the tight window.
+                CGContextSetGrayFillColor(ctx,.85,1);
+                CGContextFillRect(ctx,CGRectMake(99,33,260,1));
+                CGContextFillRect(ctx,CGRectMake(99,392,260,1));
+            }
+            if (occluded) {
+                CGContextSetGrayFillColor(ctx,bg,1);
+                CGContextFillRect(ctx,CGRectMake(19+mx,33+my,80,80));
+            }
+            auto image = CGBitmapContextCreateImage(ctx);
+            auto shape = shade::windowShape(image,frame,scale);
+            CGImageRelease(image);
+            CGRect expected = crop ? CGRectInset(frame,mx*scale,my*scale) : frame;
+            bool ok = CGRectEqualToRect(shape.bounds,expected) &&
+                      (crop ? std::abs(shape.radius/scale-radius) <= 5 && shape.radius > 0 : !shape.radius);
+            if (!ok) {
+                ++failures;
+                printf("%s %dx got offset %.1f/%.1f radius %.1f\n",name,scale,
+                       (shape.bounds.origin.x-frame.origin.x)/scale,
+                       (shape.bounds.origin.y-frame.origin.y)/scale,shape.radius/scale);
+            }
+        };
+        check("light",28,28,22,.2,.95,true);
+        check("dark",75,75,26,.03,.25,true);
+        check("tight",0,0,14,.85,.3,true);
+        check("asymmetric",43,57,18,.1,.9,true);
+        check("thin",17,18,12,.8,.2,true);
+        check("small radius",8,8,7,.25,.85,true);
+        check("square",40,40,0,.8,.15,false);
+        check("flat",40,40,20,.4,.4,false);
+        check("framed card",20,20,16,.15,.9,false,true);
+        check("partly hidden",25,25,18,.2,.8,false,false,true);
+        CGContextRelease(ctx);
+    }
+    CGColorSpaceRelease(space);
+    return failures;
+}
+
+static void checkRoundedAlert(ShadePanel *panel) {
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto ctx = CGBitmapContextCreate(nullptr,820,1068,8,0,space,kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    CGContextSetRGBFillColor(ctx,1,0,0,1);
+    CGContextFillRect(ctx,CGRectMake(0,0,820,1068));
+    CGContextSetRGBFillColor(ctx,.25,.25,.25,1);
+    CGContextFillRect(ctx,CGRectMake(150,150,520,768));
+    auto square = CGBitmapContextCreateImage(ctx);
+    NSRect target = NSMakeRect(0,0,410,534);
+    auto canvas = [[ShadeCanvas alloc] initWithImage:square frame:target];
+    panel.contentView = canvas;
+    [canvas setWindowTargets:@[[NSValue valueWithRect:target]] initialPointer:{200,200}];
+    assert(NSEqualRects(canvas.region,target));
+    CGImageRelease(square);
+    CGContextSetRGBFillColor(ctx,1,0,0,1);
+    CGContextFillRect(ctx,CGRectMake(0,0,820,1068));
+    CGContextSetRGBFillColor(ctx,.25,.25,.25,1);
+    auto path = CGPathCreateWithRoundedRect(CGRectMake(150,150,520,768),52,52,nullptr);
+    CGContextAddPath(ctx,path);
+    CGContextFillPath(ctx);
+    CGPathRelease(path);
+    auto image = CGBitmapContextCreateImage(ctx);
+    checkDialogSelection(panel,image);
+    // The same frame at 1x, with a smaller margin supplied by Quartz.
+    auto scaled = CGBitmapContextCreate(nullptr,410,534,8,0,CGBitmapContextGetColorSpace(ctx),
+                                        kCGImageAlphaNoneSkipLast);
+    CGContextDrawImage(scaled,CGRectMake(0,0,410,534),image);
+    auto small = CGBitmapContextCreateImage(scaled);
+    canvas = [[ShadeCanvas alloc] initWithImage:small frame:target];
+    panel.contentView = canvas;
+    [canvas setWindowTargets:@[[NSValue valueWithRect:NSMakeRect(55,55,300,424)]] initialPointer:{200,200}];
+    assert(NSEqualRects(canvas.region,NSMakeRect(75,75,260,384)));
+    CGImageRelease(small);
+    CGContextRelease(scaled);
+    CGImageRelease(image);
+    CGContextRelease(ctx);
 }
 
 static void checkWindowSelection(ShadePanel *panel, CGImageRef image) {
@@ -800,9 +1084,13 @@ int main(int argc, const char *argv[]) {
             FinishRecognizer();
             return 0;
         }
+        @autoreleasepool { checkMenuBarSelection(panel, image); }
+        if (shapeCases()) return 1;
+        @autoreleasepool { checkRoundedAlert(panel); }
         @autoreleasepool { checkWindowSelection(panel, image); }
         @autoreleasepool { checkTextPreview(image); }
         @autoreleasepool { checkToolNames(panel, image); }
+        @autoreleasepool { checkInterruptedScroll(); }
         @autoreleasepool { checkLongReview(panel, image); }
         @autoreleasepool { checkAnnotations(panel, image); }
         panel.contentView = canvas;

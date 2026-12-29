@@ -12,7 +12,7 @@ namespace snap {
 class ScrollEdge {
     struct Box { int x, y, w, h; };
     int w, h;
-    int rail = 0, top = 0;
+    int rail = 0, top = 0, bottom = 0;
     Box badge{};
     std::vector<uint8_t> track;
 
@@ -26,18 +26,28 @@ class ScrollEdge {
     // and a contrasting thumb that changes position inside that rail.
     void findTrack(const uint8_t* old, const uint8_t* page, int stride) {
         for (int width = std::min(48,w/12); width >= 6; --width) {
-            int x = w-width, edge = 0, start = h;
-            for (int y = h-1; y >= 0; --y) {
+            // A web app may scroll only the pane between a toolbar and
+            // a fixed footer. Keep the longest divider, not the last one.
+            int x = w-width, edge = 0, start = 0, end = 0;
+            int first = 0, last = -1, hits = 0;
+            for (int y = 0; y < h; ++y) {
                 auto p = page+size_t(y)*stride+x*4;
-                if (!sameColor(p,p-4,9)) {
-                    ++edge;
-                    start = y;
-                } else if (start-y > 6) break;
+                if (sameColor(p,p-4,9)) continue;
+                if (!hits || y-last > 6) {
+                    first = y;
+                    hits = 0;
+                }
+                last = y;
+                if (++hits > edge) {
+                    edge = hits;
+                    start = first;
+                    end = y+1;
+                }
             }
             if (edge < h/2) continue;
             int inset = std::max(1,width/6);
             int railRows = 0, thumbRows = 0, motion = 0, steady = 0, plain = -1;
-            for (int y = start; y < h; ++y) {
+            for (int y = start; y < end; ++y) {
                 auto line = page+size_t(y)*stride+4*x;
                 auto center = line+4*(width/2);
                 if (sameColor(center,line+4*inset) && sameColor(center,line+4*(width-inset-1))) {
@@ -55,8 +65,9 @@ class ScrollEdge {
             // have a vertical divider. Require the track's side colors to
             // remain stable while its center moves.
             if (railRows < h/8 || thumbRows < 8 || !motion ||
-                (railRows+thumbRows)*10 < (h-start)*9 || steady*10 < (h-start)*9) continue;
+                (railRows+thumbRows)*10 < (end-start)*9 || steady*10 < (end-start)*9) continue;
             top = start;
+            bottom = end;
             rail = width;
             auto source = page+size_t(plain)*stride+4*x;
             track.assign(source,source+4*rail);
@@ -119,7 +130,7 @@ public:
     // large jump leaves no second view, keep the actual captured pixels.
     void compose(uint8_t* output, const uint8_t* page, int stride, int dy, int seam) const {
         if (rail) {
-            for (int y = top; y < h; ++y)
+            for (int y = top; y < bottom; ++y)
                 std::memcpy(output+4*(size_t(y+dy)*w+w-rail),track.data(),4*rail);
             for (int y = top; y < top+dy; ++y)
                 std::memcpy(output+4*(size_t(y)*w+w-rail),track.data(),4*rail);

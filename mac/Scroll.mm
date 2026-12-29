@@ -24,13 +24,16 @@ snap::Join pushFrame(snap::ScrollCapture& strip, CGImageRef image) {
     return result;
 }
 
-CGImageRef longImage(const snap::ScrollCapture& strip) {
-    int w = strip.width(), h = strip.height();
-    CFDataRef bytes = CFDataCreate(nullptr,strip.data(),size_t(w)*h*4);
-    if (!bytes) return nullptr;
-    CGDataProviderRef provider = CGDataProviderCreateWithCFData(bytes);
-    CFRelease(bytes);
+CGImageRef longImage(std::unique_ptr<snap::ScrollCapture> strip) {
+    int w = strip->width(), h = strip->height();
+    // Transfer ownership to the immutable image. A second full-size
+    // buffer at the stitch limit would cost another 128 MiB on Finish.
+    CGDataProviderRef provider = CGDataProviderCreateWithData(strip.get(),strip->data(),
+        size_t(w)*h*4, [](void *owner, const void *, size_t) {
+            delete static_cast<snap::ScrollCapture *>(owner);
+        });
     if (!provider) return nullptr;
+    strip.release();
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGImageRef image = CGImageCreate(w,h,8,32,w*4,space,
         kCGBitmapByteOrder32Little | uint32_t(kCGImageAlphaNoneSkipFirst),provider,nullptr,false,kCGRenderingIntentDefault);
@@ -50,7 +53,8 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
     SCContentFilter *_filter;
     SCStreamConfiguration *_config;
     BOOL _waiting, _finishing;
-    int _misses;
+    int _misses, _captureFailures;
+    NSTimeInterval _requestTime;
 }
 
 - (void)invalidate {
@@ -71,7 +75,7 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
 - (void)cancel:(id)sender { [self complete:nullptr error:nil]; }
 - (void)finish:(id)sender {
     if (!_completion || !_done.enabled || !_strip || !_strip->added()) return;
-    if (!_timer.isValid) { [self exportStrip]; return; } // Explicit size limit.
+    if (!_timer.isValid) { [self exportStrip]; return; } // Stopped with a partial image.
     // A click can beat the last capture callback. Read the current viewport
     // once more before handing the strip to the editor.
     _done.enabled = NO;
@@ -80,7 +84,7 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
 }
 
 - (void)exportStrip {
-    CGImageRef result = longImage(*_strip);
+    CGImageRef result = longImage(std::move(_strip));
     [self complete:result error:result ? nil : tr(@"scroll.error")];
     if (result) CGImageRelease(result);
 }
@@ -119,9 +123,30 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
     [_controls orderFrontRegardless];
 }
 
+// A stopped capture must never silently discard a successfully stitched
+// strip or silently save it as if the last viewport were included.
+- (void)pauseWithPartialImage:(NSString *)reason {
+    if (!_strip->added()) {
+        [self complete:nullptr error:tr(@"scroll.error")];
+        return;
+    }
+    [_timer invalidate];
+    _finishing = NO;
+    _done.enabled = YES;
+    _status.stringValue = reason;
+}
+
 - (void)sample {
-    if (_waiting || !_completion) return;
+    if (!_completion || !_timer.isValid) return;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (_waiting) {
+        // Only one read in flight. If the system never calls back, keep
+        // Cancel and Finish available without queuing more screenshots.
+        if (now-_requestTime >= 3) [self pauseWithPartialImage:tr(@"scroll.interrupted")];
+        return;
+    }
     _waiting = YES;
+    _requestTime = now;
     BOOL finalSample = _finishing;
     __weak ShadeScroll *owner = self;
     [SCScreenshotManager captureImageWithFilter:_filter configuration:_config
@@ -135,12 +160,17 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
 }
 
 - (void)accept:(CGImageRef)image finalSample:(BOOL)finalSample {
+    // Ignore completions delivered after cancellation or timeout.
+    if (!_completion || !_timer.isValid) return;
     _waiting = NO;
-    if (!_completion) return;
+    // Retry missing frames on the normal timer. Keep the last successful
+    // viewport as the anchor, including when the user just clicked Finish.
+    if (!image && ++_captureFailures < 3) return;
     if (!image || CGImageGetWidth(image) != _config.width || CGImageGetHeight(image) != _config.height) {
-        [self complete:nullptr error:tr(@"scroll.error")];
+        [self pauseWithPartialImage:tr(@"scroll.interrupted")];
         return;
     }
+    _captureFailures = 0;
     auto result = pushFrame(*_strip,image);
     if (_finishing && !finalSample && result != snap::Join::Limit) {
         [self sample];
@@ -168,11 +198,21 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
             }
             break;
         case snap::Join::Limit:
-            [_timer invalidate];
-            _done.enabled = _strip->added() > 0;
-            _status.stringValue = tr(@"scroll.limit");
+            [self pauseWithPartialImage:tr(@"scroll.limit")];
             break;
     }
+}
+
+- (BOOL)seed:(CGImageRef)image crop:(CGRect)crop {
+    _strip = std::make_unique<snap::ScrollCapture>(int(crop.size.width),int(crop.size.height));
+    CGImageRef seed = CGImageCreateWithImageInRect(image,crop);
+    bool ok = seed && pushFrame(*_strip,seed) == snap::Join::First;
+    if (seed) CGImageRelease(seed);
+    if (!ok) return NO;
+    _config = [SCStreamConfiguration new];
+    _config.width = crop.size.width;
+    _config.height = crop.size.height;
+    return YES;
 }
 
 - (void)begin:(NSWindow *)editor crop:(CGRect)crop source:(CGImageRef)image
@@ -195,15 +235,11 @@ CGImageRef longImage(const snap::ScrollCapture& strip) {
         [self complete:nullptr error:tr(@"scroll.small")];
         return;
     }
-    _strip = std::make_unique<snap::ScrollCapture>(int(crop.size.width),int(crop.size.height));
-    CGImageRef seed = CGImageCreateWithImageInRect(image,crop);
-    bool ok = seed && pushFrame(*_strip,seed) == snap::Join::First;
-    if (seed) CGImageRelease(seed);
-    if (!ok) { [self complete:nullptr error:tr(@"scroll.limit")]; return; }
-    _config = [SCStreamConfiguration new];
+    if (![self seed:image crop:crop]) {
+        [self complete:nullptr error:tr(@"scroll.limit")];
+        return;
+    }
     _config.sourceRect = area;
-    _config.width = crop.size.width;
-    _config.height = crop.size.height;
     _config.showsCursor = NO;
     _config.colorSpaceName = kCGColorSpaceSRGB;
     [editor orderOut:nil];

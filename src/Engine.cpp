@@ -289,6 +289,95 @@ bool birthContext(const std::string& text, Rect box, const std::vector<OcrLine>&
     return false;
 }
 
+// A bare profile cue can be a column heading. Look for two other
+// cells on the same baseline with a vertical rule at each leading edge.
+// This works across languages, even when individual columns are reordered.
+bool gridHeading(Rect key, const std::vector<OcrLine>& lines, Image image) {
+    int mid = key.y+key.h/2;
+    auto divider = [&](Rect cell) {
+        int dx = std::max(2,key.h/6);
+        int left = std::max(dx,cell.x-key.h/2);
+        int right = std::min(image.w-dx,cell.x+key.h/4);
+        // A sort icon or a sticker may occlude the rule in the header.
+        // Its continuation below the baseline is equivalent evidence.
+        int span = key.h*3/2;
+        for (int top : {mid-span/2,mid+span/2}) {
+            if (top < 0 || top+span > image.h) continue;
+            for (int x=left; x<right; ++x) {
+                int hits = 0;
+                for (int y=top; y<top+span; ++y) {
+                    auto p = image.pixels + y*image.stride + x*image.step;
+                    auto contrast = [&](int offset) {
+                        int delta = 0;
+                        for (int c=0; c<3; ++c)
+                            delta = std::max(delta,std::abs(p[c]-p[c+offset*image.step]));
+                        return delta;
+                    };
+                    if (contrast(-dx) >= 16 && contrast(dx) >= 16) ++hits;
+                }
+                if (hits*4 >= 3*span) return true;
+            }
+        }
+        return false;
+    };
+    int count = 0, end = key.x + key.w;
+    for (const auto& item : lines) {
+        auto r = item.box;
+        if (r.x <= end || std::abs(2*r.y+r.h-2*mid) > key.h) continue;
+        if (!divider(r)) return false; // A nearby value takes priority over a distant grid.
+        end = r.x+r.w;
+        if (++count == 2) return true;
+    }
+    return false;
+}
+
+// The description starts below the label. A value can be centered
+// between them, far beyond the usual limits for joining OCR fragments.
+void protectProfileRows(Boxes& masks, const std::vector<OcrLine>& lines, Image image,
+                        std::vector<bool>& used) {
+    struct Row { Rect key, value; bool centered; };
+    std::vector<Row> rows;
+    for (size_t i=0; i<lines.size(); ++i) {
+        const auto& line = lines[i];
+        if (!isProfileLabel(line.text)) continue;
+        Rect key = line.box, value{};
+        if (gridHeading(key,lines,image) && isProfileLabel(line.text,true)) {
+            // Consume only the heading. Independently scan every other cell.
+            used[i] = true;
+            continue;
+        }
+        bool hasHelp = false;
+        for (const auto& candidate : lines) {
+            Rect r = candidate.box;
+            const int dy = (2*r.y+r.h) - (2*key.y+key.h);
+            if (std::abs(r.x-key.x) <= key.h && dy > key.h && dy < 4*key.h &&
+                r.w > key.w && !isSensitiveLabel(candidate.text)) hasHelp = true;
+            if (r.x < key.x+key.w+2*key.h || r.h*2 < key.h || r.h > 2*key.h ||
+                dy < -key.h || dy > 2*key.h) continue;
+            if (isSensitiveLabel(candidate.text) || isProfilePlaceholder(candidate.text)) break;
+            if (value.w && (r.x-value.x-value.w > key.h ||
+                std::abs(2*r.y+r.h-2*value.y-value.h) > key.h)) break;
+            value = value.w ? enclosing(value,r) : r;
+        }
+        if (!value.w) continue;
+        int dy = (2*value.y+value.h) - (2*key.y+key.h);
+        rows.push_back({key,value,hasHelp && dy > key.h/2});
+    }
+    for (const auto& row : rows) {
+        // A centered value and a left-aligned description identify even
+        // an isolated row. Otherwise require a second aligned pair.
+        auto aligned = [&](const Row& other) {
+            int h = row.key.h;
+            int dy = std::abs(row.key.y-other.key.y);
+            if (dy < 2*h || dy > 8*h || std::abs(row.key.x-other.key.x) > h) return false;
+            int dx = row.value.x-other.value.x;
+            return std::abs(dx) <= 2*h || std::abs(dx+row.value.w-other.value.w) <= 2*h;
+        };
+        if (row.centered || std::any_of(rows.begin(),rows.end(),aligned))
+            masks.push_back(padded(row.value,3,2,image));
+    }
+}
+
 // Reconnect fragments on the same baseline (split phone numbers, form
 // labels and their values). Do not carry a label across unrelated columns.
 Boxes masks(std::vector<OcrLine> lines, Image image, const Boxes& regions) {
@@ -297,6 +386,7 @@ Boxes masks(std::vector<OcrLine> lines, Image image, const Boxes& regions) {
     });
     Boxes result;
     std::vector<bool> used(lines.size());
+    protectProfileRows(result,lines,image,used);
     for (size_t i = 0; i < lines.size(); ++i) {
         if (used[i]) continue;
         auto last = lines[i].box;
@@ -310,7 +400,11 @@ Boxes masks(std::vector<OcrLine> lines, Image image, const Boxes& regions) {
             int dy = std::abs((2*r.y+r.h) - (2*last.y+last.h));
             if (gap > 10 * last.h) break;
             if (dy > std::max(r.h, last.h) * .72 || (j != i && gap < -last.h)) continue;
-            if (j != i && gap > 1.6 * last.h && !isSensitiveLabel(row.back().second->text)) break;
+            if (j != i && gap > 1.6 * last.h) {
+                const auto& cue = row.back().second->text;
+                if (!isSensitiveLabel(cue)) break;
+                if (isProfileLabel(cue) && isProfilePlaceholder(line.text)) break;
+            }
             // Overlapping OCR crops can read the first digit twice, as in
             // "出生2" + "2000年…". Only trim a duplicate after a birth label.
             if (gap < 0 && !row.empty() && !line.text.empty()) {

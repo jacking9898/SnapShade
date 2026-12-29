@@ -44,6 +44,7 @@
 "scroll.height" = "已拼接 %d 像素 · 可繼續捲動";
 "scroll.mismatch" = "拼接暫停 · 請回到上個畫面";
 "scroll.limit" = "已達上限 · 僅保留已拼接部分";
+"scroll.interrupted" = "擷取中斷 · 按完成保留已拼接部分";
 "scroll.error" = "捲動截圖中斷，請重新點選捲動截圖";
 "scroll.controls" = "無法連接捲動工具列，請重試";
 "scroll.cancel" = "取消";

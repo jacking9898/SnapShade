@@ -8,6 +8,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "SnapShade.hpp"
 #include "Sticker.hpp"
+#include "WindowShape.hpp"
 #include <algorithm>
 #include <cstring>
 #include <memory>
@@ -69,6 +70,16 @@ struct Frame {
         }
     }
 };
+
+struct Selection {
+    NSRect rect;
+    CGFloat radius; // canvas points
+};
+
+NSBezierPath *selectionPath(NSRect box, CGFloat radius) {
+    if (!radius) return [NSBezierPath bezierPathWithRect:box];
+    return [NSBezierPath bezierPathWithRoundedRect:box xRadius:radius yRadius:radius];
+}
 
 struct Mask {
     CGRect pixels;
@@ -420,13 +431,15 @@ void FinishRecognizer(void) {
     NSRect _hoverLabel;
     NSString *_scrollNotice;
     NSArray<NSValue *> *_windowTargets;
+    std::vector<Selection> _windowShapes;
     NSRect _windowPreview;
+    CGFloat _previewRadius, _selectionRadius;
     NSPoint _start, _end;
     BOOL _done, _failed;
     Hit _drag, _hover;
     Output _pending;
     std::vector<Mask> _masks;
-    std::vector<std::variant<Edit, NSRect, Mark>> _history;
+    std::vector<std::variant<Edit, Selection, Mark>> _history;
     NSCache<NSValue *, id> *_stickers;
     NSArray<ShadeButton *> *_buttons;
     NSString *_status;
@@ -606,20 +619,32 @@ void FinishRecognizer(void) {
 - (void)previewWindowAt:(NSPoint)p {
     if (!NSIsEmptyRect(_selection) || !_windowTargets.count) return;
     NSRect next = NSZeroRect;
-    for (NSValue *value in _windowTargets) {
-        NSRect window = value.rectValue;
+    CGFloat radius = 0;
+    for (NSUInteger i=0; i<_windowTargets.count; ++i) {
+        NSRect window = _windowTargets[i].rectValue;
         if (!NSMouseInRect(p, window, YES)) continue;
-        next = [self points:[self pixels:window]];
+        auto &shape = _windowShapes[i];
+        if (NSIsEmptyRect(shape.rect)) {
+            CGFloat scale = _frame->width / NSWidth(_imageBox);
+            auto detected = shade::windowShape(_frame->image, [self pixels:window], scale);
+            shape = {[self points:detected.bounds], detected.radius/scale};
+        }
+        if (!NSMouseInRect(p,shape.rect,YES) ||
+            (shape.radius && ![selectionPath(shape.rect,shape.radius) containsPoint:p])) continue;
+        next = shape.rect;
+        radius = shape.radius;
         break;
     }
-    if (!NSEqualRects(_windowPreview, next)) {
+    if (!NSEqualRects(_windowPreview, next) || _previewRadius != radius) {
         _windowPreview = next;
+        _previewRadius = radius;
         self.needsDisplay = YES;
     }
 }
 
 - (void)setWindowTargets:(NSArray<NSValue *> *)targets initialPointer:(NSPoint)pointer {
     _windowTargets = [targets copy];
+    _windowShapes.assign(_windowTargets.count, {});
     _windowPreview = NSZeroRect;
     [self previewWindowAt:pointer];
     self.needsDisplay = YES;
@@ -688,8 +713,19 @@ void FinishRecognizer(void) {
 - (CGRect)pixels:(NSRect)view {
     CGFloat scale = _frame->width / NSWidth(_imageBox);
     if (NSEqualRects(view,_imageBox)) return CGRectMake(0,0,_frame->width,_frame->height);
-    CGRect result = CGRectIntegral(CGRectMake((NSMinX(view) - NSMinX(_imageBox))*scale,
-        (NSMinY(view) - NSMinY(_imageBox))*scale, NSWidth(view)*scale, NSHeight(view)*scale));
+    // Long previews can be smaller than a tenth of the physical image.
+    // Undo only floating-point noise at integral edges, then round outward
+    // for genuinely partial pixels (including manual redactions).
+    auto edge = [scale](CGFloat points) {
+        CGFloat px = points*scale;
+        CGFloat nearest = std::round(px);
+        return std::abs(px-nearest) < 1e-7 ? nearest : px;
+    };
+    CGFloat left = std::floor(edge(NSMinX(view)-NSMinX(_imageBox)));
+    CGFloat top = std::floor(edge(NSMinY(view)-NSMinY(_imageBox)));
+    CGFloat right = std::ceil(edge(NSMaxX(view)-NSMinX(_imageBox)));
+    CGFloat bottom = std::ceil(edge(NSMaxY(view)-NSMinY(_imageBox)));
+    CGRect result = CGRectMake(left,top,right-left,bottom-top);
     return CGRectIntersection(result, CGRectMake(0, 0, _frame->width, _frame->height));
 }
 
@@ -916,7 +952,11 @@ void FinishRecognizer(void) {
 
     NSRect region = [self region];
     NSBezierPath *outside = [NSBezierPath bezierPathWithRect:self.bounds];
-    [outside appendBezierPathWithRect:region];
+    CGFloat radius = _previewRadius;
+    if (NSIsEmptyRect(_windowPreview))
+        radius = NSEqualRects(region,_selection) ? _selectionRadius : 0;
+    NSBezierPath *boundary = selectionPath(region,radius);
+    [outside appendBezierPath:boundary];
     outside.windingRule = NSWindingRuleEvenOdd;
     [[ink() colorWithAlphaComponent:.54] setFill];
     [outside fill];
@@ -931,7 +971,7 @@ void FinishRecognizer(void) {
     }
 
     [NSGraphicsContext saveGraphicsState];
-    NSRectClip(region);
+    [boundary addClip];
     CGRect px = [self pixels:region];
     for (size_t i = 0; i < _masks.size(); ++i) {
         const auto &mask = _masks[i];
@@ -968,10 +1008,10 @@ void FinishRecognizer(void) {
     [NSGraphicsContext restoreGraphicsState];
 
     if (!NSIsEmptyRect(_windowPreview)) {
-        NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(region, 1, 1)];
-        outline.lineWidth = 2;
+        NSBezierPath *border = selectionPath(NSInsetRect(region, 1, 1), MAX(0.,radius-1));
+        border.lineWidth = 2;
         [mint() setStroke];
-        [outline stroke];
+        [border stroke];
         NSString *size = [NSString stringWithFormat:@"%.0f × %.0f", px.size.width, px.size.height];
         NSString *hint = editorText(@"hint.window");
         CGFloat left = labelWidth(size, 13)+28;
@@ -989,7 +1029,7 @@ void FinishRecognizer(void) {
     }
 
     [mint() setStroke];
-    [NSBezierPath strokeRect:NSInsetRect(region, -.5, -.5)];
+    [selectionPath(NSInsetRect(region,-.5,-.5), radius ? radius+.5 : 0) stroke];
     [NSColor.whiteColor setFill];
     [green() setStroke];
     for (CGFloat x : {NSMinX(region), NSMidX(region), NSMaxX(region)}) {
@@ -1117,7 +1157,13 @@ void FinishRecognizer(void) {
 }
 
 - (void)changeSelection:(NSRect)rect {
-    if (!NSIsEmptyRect(_selection) && !NSEqualRects(rect, _selection)) _history.emplace_back(_selection);
+    CGFloat radius = !NSIsEmptyRect(_windowPreview) && NSEqualRects(rect,_windowPreview) ?
+        _previewRadius : 0;
+    if (!NSIsEmptyRect(_selection)) {
+        if (NSEqualRects(rect,_selection)) return;
+        _history.emplace_back(Selection{_selection,_selectionRadius});
+    }
+    _selectionRadius = radius;
     _windowPreview = NSZeroRect;
     _selection = rect;
 }
@@ -1177,9 +1223,10 @@ void FinishRecognizer(void) {
     _pending = Output::none;
     _hover = {};
     if (!_history.empty()) {
-        if (auto previous = std::get_if<NSRect>(&_history.back())) {
+        if (auto previous = std::get_if<Selection>(&_history.back())) {
             _windowPreview = NSZeroRect;
-            _selection = *previous;
+            _selection = previous->rect;
+            _selectionRadius = previous->radius;
         } else if (std::holds_alternative<Mark>(_history.back())) {
             _marks.pop_back();
         } else {
@@ -1251,6 +1298,18 @@ void FinishRecognizer(void) {
     };
     std::vector<snap::Rect> masks;
     for (const auto &mask : _masks) masks.push_back(rect(mask.pixels));
+    // Exclude OCR runs from the transparent corners as well.
+    if (_selectionRadius) {
+        auto path = selectionPath(_selection,_selectionRadius);
+        for (const auto &run : _runs) {
+            auto b = run.box;
+            NSRect r = [self points:CGRectMake(b.x,b.y,b.w,b.h)];
+            if (![path containsPoint:r.origin] ||
+                ![path containsPoint:{NSMaxX(r),NSMinY(r)}] ||
+                ![path containsPoint:{NSMinX(r),NSMaxY(r)}] ||
+                ![path containsPoint:{NSMaxX(r),NSMaxY(r)}]) masks.push_back(b);
+        }
+    }
     auto text = snap::visibleText(_runs,rect([self pixels:_selection]),masks);
     return [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
 }
@@ -1347,16 +1406,26 @@ void FinishRecognizer(void) {
 - (void)pin:(id)sender { [self output:Output::pin]; }
 - (void)save:(id)sender { [self output:Output::save]; }
 
-// Flatten onto a fresh opaque raster. Never give the clipboard or a save
+// Flatten onto a fresh raster. Never give the clipboard or a save
 // panel the original image, layered view, or source file metadata.
 - (NSData *)redactedPNG {
     if (_textPreview || !_done || _failed || _session || _drag.action != Action::none || NSIsEmptyRect(_selection)) return nil;
     CGRect crop = [self pixels:_selection];
     size_t w = (size_t)crop.size.width, h = (size_t)crop.size.height;
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGContextRef ctx = CGBitmapContextCreate(nullptr, w, h, 8, 0, space, kCGImageAlphaNoneSkipLast);
+    auto alpha = _selectionRadius ? kCGImageAlphaPremultipliedLast : kCGImageAlphaNoneSkipLast;
+    CGContextRef ctx = CGBitmapContextCreate(nullptr, w, h, 8, 0, space, alpha);
     CGColorSpaceRelease(space);
     if (!ctx) return nil;
+    if (_selectionRadius) {
+        CGFloat radius = _selectionRadius * _frame->width / NSWidth(_imageBox);
+        CGRect bounds = CGRectMake(0,0,w,h);
+        CGContextClearRect(ctx,bounds);
+        auto path = CGPathCreateWithRoundedRect(bounds,radius,radius,nullptr);
+        CGContextAddPath(ctx,path);
+        CGContextClip(ctx);
+        CGPathRelease(path);
+    }
     CGContextDrawImage(ctx, CGRectMake(-crop.origin.x, CGRectGetMaxY(crop)-_frame->height,
                                       _frame->width, _frame->height), _frame->image);
     for (const auto &mask : _masks) {

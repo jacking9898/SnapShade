@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.15/SnapShade-0.1.15-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.15/SnapShade-0.1.15-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.15/SnapShade-0.1.15-win-x64.zip"><strong>Win 免安装版</strong></a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-win-x64.zip"><strong>Win 免安装版</strong></a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.15">v0.1.15</a> 改进长图拼接，减少侧栏和浮标重复，修复「完成」误变灰 · <a href="#检查更新">如何更新</a></sub>
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.16">v0.1.16</a> 长图中断可保留进度，改进账户页打码和 Mac 弹窗选区 · <a href="#检查更新">如何更新</a></sub>
 </p>
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
@@ -30,6 +30,7 @@
 按 <kbd>Option</kbd> + <kbd>A</kbd>（Mac）或 <kbd>Alt</kbd> + <kbd>A</kbd>（Windows）开始截图。**单击和拖动都能直接用，无需切换模式。**
 
 - **截整个窗口**　把鼠标移到目标窗口，绿色边框会标出范围，顶部显示截图尺寸。单击即可选中。
+- **截 Mac 顶部菜单栏**　菜单栏可见时，把鼠标移到 、应用菜单或时钟上，绿色边框会标出整条菜单栏。单击选中，也可以拖动只框其中一段。
 - **只截一部分**　即使窗口已高亮，也可以直接按住鼠标拖出想要的区域。选好后可以拖动外框微调，按 <kbd>R</kbd> 重新选择。
 
 | 悬停预览 | 选中编辑 |
@@ -52,7 +53,7 @@
 
 ## 滚动截图和提取文字
 
-**截长图**　框住网页或文档中真正滚动的部分，尽量避开浏览器工具栏和固定侧栏。选好后先点工具栏的「滚动截图」（上下箭头）。等整排工具栏收起、出现「取消 / 完成」浮条，把鼠标移回原页面正文，用滚轮向下滚动或用触控板双指向上滑。浮条显示拼接高度。Mac 上如果画面失去重叠，「完成」会暂时变灰。回到上一段正文，等高度恢复后继续向下滚动。滚到想要的结尾，点「完成」回到编辑器，核对接缝与自动遮挡，再补遮、标注或导出。点「取消」回到最初的截图。
+**截长图**　框住网页或文档中真正滚动的部分，尽量避开浏览器工具栏和固定侧栏。选好后先点工具栏的「滚动截图」（上下箭头）。等整排工具栏收起、出现「取消 / 完成」浮条，把鼠标移回原页面正文，用滚轮向下滚动或用触控板双指向上滑。浮条显示拼接高度。Mac 上如果画面失去重叠，「完成」会暂时变灰。回到上一段正文，等高度恢复后继续向下滚动。如果提示「抓取中断」，点「完成」可以保留已经拼接的部分。滚到想要的结尾，点「完成」回到编辑器，核对接缝与自动遮挡，再补遮、标注或导出。点「取消」回到最初的截图。
 
 - 请在手工打码、移除遮挡或添加标注之前启动滚动截图。Mac 滚动截图需要「直接截图权限」，系统的一次性选屏可用于普通截图。
 - 长图最多 32,768 像素高、约 3,355 万像素，先到的限制生效。预览适配屏幕，保存和复制保留原始像素。纯色、重复图案、视频和滚动过快都可能影响拼接。
@@ -99,7 +100,7 @@
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.15](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.15) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.15/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.16](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.16) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
 

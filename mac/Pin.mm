@@ -23,6 +23,8 @@
     panel.hidesOnDeactivate = NO;
     panel.releasedWhenClosed = NO;
     panel.restorable = NO;
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
     panel.hasShadow = YES;
     panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
                                NSWindowCollectionBehaviorFullScreenAuxiliary;

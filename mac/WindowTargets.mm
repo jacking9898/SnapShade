@@ -13,10 +13,11 @@ NSArray<NSValue *> *ShadeWindowTargetsFromList(NSArray<NSDictionary *> *windows,
     for (NSDictionary *window in windows) {
         pid_t owner = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
         NSNumber *level = window[(__bridge NSString *)kCGWindowLayer];
-        // Include floating, modal and utility panels but skip the desktop,
-        // Dock, menu bar, menus and overlays.
+        // Only admit the display's menu bar above the normal window range.
+        // Dock, status items, drop-down menus and overlays stay excluded.
+        BOOL menuBar = level.intValue == kCGMainMenuWindowLevel;
         if (owner <= 0 || owner == selfPID || !level ||
-            level.intValue < kCGNormalWindowLevel || level.intValue >= kCGDockWindowLevel ||
+            level.intValue < kCGNormalWindowLevel || (level.intValue >= kCGDockWindowLevel && !menuBar) ||
             ![window[(__bridge NSString *)kCGWindowIsOnscreen] boolValue] ||
             [window[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0.01) continue;
 
@@ -26,6 +27,15 @@ NSArray<NSValue *> *ShadeWindowTargetsFromList(NSArray<NSDictionary *> *windows,
             CGRectIsEmpty(rect)) continue;
         CGRect visible = CGRectIntersection(rect, display);
         if (CGRectIsEmpty(visible)) continue;
+        if (menuBar) {
+            // Use the visible system window, not the reserved notch area or
+            // a guessed height. A hidden bar must leave the top row selectable.
+            if (CGRectGetMinY(rect) != CGRectGetMinY(display) ||
+                CGRectGetWidth(visible) != CGRectGetWidth(display) ||
+                CGRectGetHeight(visible) >= display.size.height/4) continue;
+            [targets addObject:[NSValue valueWithRect:NSMakeRect(0,0,canvas.width,visible.size.height*sy)]];
+            continue;
+        }
         NSRect local = NSMakeRect((visible.origin.x - display.origin.x) * sx,
                                   (visible.origin.y - display.origin.y) * sy,
                                   visible.size.width * sx, visible.size.height * sy);

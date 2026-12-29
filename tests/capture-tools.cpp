@@ -27,6 +27,17 @@ Result detect(const uint8_t* pixels,int w,int h,int stride) {
     int top = int((pixels-source)/stride);
     ++scans;
     Result page{};
+    if (w == 80) {
+        // Two detectors see the same row displaced by four pixels.
+        // A fixed center cut loses one word and repeats another.
+        int shift = top ? 2 : -2;
+        page.runs = {{{4,1610-top+shift,22,20},"left"},
+                     {{44,1610-top-shift,26,20},"right"},
+                     {{5,1650-top,25,20},"private"}};
+        page.boxes.push_back({5+shift,1648-top,26,24});
+        if (top) page.boxes.push_back({54,1680-top,15,20});
+        return page;
+    }
     page.boxes.push_back({0,h-1,w,1});
     for (int y = 40; y < 4200; y += 100)
         if (top <= y && y < top+h) page.runs.push_back({{0,y-top,10,10},"line"});
@@ -41,6 +52,17 @@ static void tiles() {
     assert(scans >= 3 && int(result.boxes.size()) == scans);
     assert(result.boxes.back().y == 4199 && result.runs.size() == 42);
     for (int y = 0; y < 42; ++y) assert(result.runs[y].box.y == y*100+40);
+    bgra.resize(80*2400*4);
+    source = bgra.data();
+    auto seam = scanCapture(source,80,2400,320,true);
+    assert(visibleText(seam.runs,{0,0,80,2400},seam.boxes) == "left right");
+    assert(seam.runs.size() == 3 && seam.boxes.size() == 2);
+    // A single removable sticker must protect the union, including the
+    // few extra pixels seen in just one tile.
+    auto box = seam.boxes.front();
+    assert(box.x == 3 && box.w == 30 && box.y == 1648 && box.h == 24);
+    assert(seam.boxes.back().y == 1680);
+    assert(visibleText(seam.runs,{0,0,80,2400},{}) == "left right\nprivate");
 }
 
 // A browser toolbar and a fixed navigation panel surround a document.
@@ -124,6 +146,26 @@ static void pageEdges() {
         if (y>=40) {
             assert(row[4*(w-6)]==40);
             assert(row[4*(w-46)] == (y>=321 && y<349 ? 220 : 16));
+        }
+    }
+    // An inner scrolling panel ends above a fixed compose bar. The
+    // scrollbar must stop there, even if the divider is missing below it.
+    ScrollCapture inner(w,h);
+    constexpr int footer = 34;
+    for (int step : {0,34,78,144,170}) {
+        auto screenshot = render(step,false);
+        for (int y=h-footer; y<h; ++y)
+            std::memset(frame.data()+size_t(y)*stride, 80+(y-h+footer)*2, stride);
+        assert(inner.append(screenshot,stride) == (step ? Join::Added : Join::First));
+    }
+    assert(inner.added() == 170);
+    for (int y=40; y<inner.height(); ++y) {
+        auto line = inner.data()+size_t(y)*stride;
+        if (y < inner.height()-footer) {
+            assert(line[4*(w-6)] == 40);
+            assert(line[4*240] == 43+((y*39+((y+11)*240)%157)%193));
+        } else {
+            assert(line[4*(w-6)] == 80+2*(y-inner.height()+footer));
         }
     }
     ScrollCapture plain(w,h);

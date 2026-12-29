@@ -32,6 +32,7 @@
 @end
 
 @interface TestFilter : NSObject
+@property(nonatomic) BOOL includeMenuBar;
 @property(nonatomic) CGDirectDisplayID displayID;
 @property(nonatomic) SCShareableContentStyle style;
 @end
@@ -59,6 +60,7 @@
           completion:(void (^)(CGImageRef, NSError *))handler {
     assert(filter == (id)self.filter);
     assert(config.width && config.height && !config.showsCursor);
+    if (@available(macOS 14.2, *)) assert(self.filter.includeMenuBar);
     ++_imageCount;
     if (self.revoke || self.fail) {
         self.revoke = NO;
