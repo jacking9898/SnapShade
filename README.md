@@ -14,8 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64.zip">Mac 标准版</a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac 精简版（Apple Silicon）</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64.zip">Windows 免安装版</a>
 </p>
@@ -127,7 +126,7 @@
 
 ## 开始使用
 
-- **macOS 14 及以上（Apple Silicon）**　推荐精简版。两版功能相同，精简版只保留模型需要的运行库组件。解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
+- **macOS 14 及以上（Apple Silicon）**　Mac 仅提供精简版，包含全部功能和离线模型。解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
 - **Windows 10 / 11（x64）**　运行安装程序，或完整解压后打开 `SnapShade.exe`。按 <kbd>Alt</kbd> + <kbd>A</kbd> 截图。
 
 1. **选择范围**　单击高亮窗口或拖动框选。没有可选窗口时仍可自由框选。

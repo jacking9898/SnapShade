@@ -14,8 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac · Compact</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64.zip">Mac · Standard</a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac · Compact (Apple Silicon)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64-setup.exe"><strong>Windows · Installer</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64.zip">Windows · Portable</a>
 </p>
@@ -124,7 +123,7 @@ Only text blocks fully inside the selection and clear of every mask are included
 
 ## Install and update
 
-- **macOS 14 or later, Apple Silicon** — We recommend the compact build. It includes the same features and only the runtime components the models need. Unzip the download and open `SnapShade.app`. Click the cat in the menu bar and choose **Capture Area**, or use the shortcut.
+- **macOS 14 or later, Apple Silicon** — The Mac download is a single compact build with all features and offline models included. Unzip it and open `SnapShade.app`. Click the cat in the menu bar and choose **Capture Area**, or use the shortcut.
 - **Windows 10 or 11, x64** — Run the installer or extract the entire portable ZIP and open `SnapShade.exe`. Click the tray icon to capture. If Alt + A is taken, SnapShade tries Alt + Shift + A.
 
 The Mac app is self-signed and has no Apple notarization. The Windows app and installer are unsigned. The Windows build was cross-compiled and still needs testing on a Windows PC. Your system may warn about an unknown publisher.
