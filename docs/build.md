@@ -33,6 +33,19 @@ version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
 
 把最后一条命令中的 `--preview` 和两个路径改为 `--demo "$PWD/build/sample-2x.png"` 即可在合成图上交互试用。演示模式只支持自由框选，不会读取真实窗口列表。
 
+## 离线中文姓名和地址
+
+从 0.1.19 起，Mac 两种安装包和 Windows 两种安装包都使用 PaddleOCR + 百度 LAC。打包脚本会调用 `./scripts/prepare-lac.sh`，从[固定版本](../licenses/LAC-model.txt)获取模型和词典，逐一校验原件，再核对转换后的 FP16 权重。首次准备后可复用 `build/lac/source/` 中的原件。运行时只读取安装包内的 `model.fp16`、`word.dic`、`q2b.dic` 和 `tag.dic`，不需安装 Paddle Lite。Mac 构建使用 Xcode 的 pngcrush 和 Ruby 无损压缩图标，并逐个尺寸对比解码结果。
+
+`./scripts/test.sh` 在原有规则测试之后运行 `./scripts/test-lac.sh`。对照测试需先生成对应的 Mac ZIP，然后执行以下命令。
+
+```sh
+./scripts/compare-lac.sh dist/SnapShade-0.1.19-mac-arm64-reduced.zip 3
+./scripts/compare-lac.sh dist/SnapShade-0.1.19-mac-arm64.zip 3
+```
+
+脚本解压并校验签名。两个程序用同一份运行库、模型和模拟图，分别关闭和开启 LAC。每个页面预热一次后重复指定次数，结果写入脚本打印的 `build/lac-scenes.*/` 目录。[测试方法及局限](verification.md#lac)
+
 ## 录制功能
 
 Mac 版使用系统 ScreenCaptureKit 采集选区，AVFoundation 和 Core Media 编码视频。Windows 版在导出 MP4 时加载系统 Media Foundation。两端共用 C++17 的逐帧识别、遮挡跟踪和 GIF 编码，不需要额外的模型或 FFmpeg。

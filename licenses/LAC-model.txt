@@ -1,0 +1,15 @@
+Baidu LAC mobile model and dictionaries
+Copyright (c) 2018 Baidu, Inc. All Rights Reserved.
+Apache License, Version 2.0 (see LAC.txt)
+
+SnapShade uses Baidu LAC on device to suggest Chinese names and locations.
+SnapShade converts the original model.nb weights from FP32 to FP16 and
+repacks them in model.fp16. The three dictionaries are unchanged. LAC.sha256
+lists the hashes of the four upstream files before conversion.
+
+Upstream source
+https://github.com/baidu/lac/tree/3e10dbed9bfd87bea927c84a6627a167c17b5617/Android/testlac/app/src/main/assets/lac_model
+
+From the SnapShade source root on macOS, run ./scripts/prepare-lac.sh
+to download, verify and convert the pinned model. The build stores the
+original files in build/lac/source and the runtime data in build/lac/models.

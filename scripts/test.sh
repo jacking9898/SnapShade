@@ -30,3 +30,4 @@ build/recognition "${1:-3}"
 clang++ "${flags[@]}" -fobjc-arc tests/card.mm src/Engine.cpp src/Card.cpp src/Qr.cpp src/Sensitive.cpp \
     -Lvendor/ort/osx-arm64 -lonnxruntime -Wl,-rpath,@executable_path -framework Cocoa -o build/card-tests
 build/card-tests --write-fixtures
+./scripts/test-lac.sh

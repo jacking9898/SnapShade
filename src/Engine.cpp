@@ -3,6 +3,11 @@
 #include "Sensitive.hpp"
 #include "Qr.hpp"
 
+#ifdef SNAPSHADE_PADDLE_LAC
+#include "lac/Entities.hpp"
+#include "lac/Lac.hpp"
+#endif
+
 #ifdef _WIN32
 #define NOMINMAX
 #define ORT_API_MANUAL_INIT
@@ -429,6 +434,12 @@ Boxes masks(std::vector<OcrLine> lines, Image image, const Boxes& regions) {
             result.push_back(padded(rowBounds,3,2,image));
             continue;
         }
+        // A partial entity must never turn off full-value masking after
+        // an explicit field label, or suppress a contextual birth date.
+        const size_t ruleCount = spans.size();
+#ifdef SNAPSHADE_PADDLE_LAC
+        lac::addEntities(text,spans);
+#endif
         bool followsLabel = false;
         Boxes values(spans.size());
         for (auto [start, line] : row) {
@@ -446,7 +457,7 @@ Boxes masks(std::vector<OcrLine> lines, Image image, const Boxes& regions) {
                     Rect piece = clip(r.x+left, r.y-2, r.x+right, r.y+r.h+2, image);
                     // One sticker per value, including spaces between date components.
                     values[k] = values[k].w ? enclosing(values[k],piece) : piece;
-                    matched = true;
+                    if (k < ruleCount) matched = true;
                 }
                 if (followsLabel && !matched)
                     result.push_back(padded(r, 3, 2, image));
@@ -719,6 +730,9 @@ void warmup(const std::string& modelDirectory) {
     Ort::InitApi(api);
 #endif
     auto loaded = std::make_unique<Engine>(path);
+#ifdef SNAPSHADE_PADDLE_LAC
+    lac::load(modelDirectory);
+#endif
     sharedEngine() = std::move(loaded);
 #ifdef __APPLE__
     runtime().tensors.discardUnused();

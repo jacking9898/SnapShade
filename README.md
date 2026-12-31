@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64.zip">Mac 标准版</a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64.zip">Windows 免安装版</a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64.zip">Mac 标准版</a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64.zip">Windows 免安装版</a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.18">v0.1.18</a> &nbsp;·&nbsp; 原生分辨率 MP4 &nbsp;·&nbsp; 三档 GIF &nbsp;·&nbsp; <a href="#检查更新">检查更新</a></sub>
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.19">v0.1.19</a> &nbsp;·&nbsp; <a href="#中文姓名和地址">中文姓名和地址</a> &nbsp;·&nbsp; 原生分辨率 MP4 &nbsp;·&nbsp; 三档 GIF &nbsp;·&nbsp; <a href="#检查更新">检查更新</a></sub>
 </p>
 
 <p align="center">
@@ -29,6 +29,16 @@
   <br>
   <sub>这段 4 秒的 GIF 由 SnapShade 0.1.18 处理模拟资料页并导出。留意第二行，邮箱出现时，小黑猫也跟着出现。</sub>
 </p>
+
+## 中文姓名和地址
+
+分享一张成员名单时，别忘了邮箱旁边的名字。**v0.1.19** 在 Mac 和 Windows 上都加入了百度 LAC。即使每行没有写「姓名」，小黑猫也能尝试遮住人名，还会查找含街道和门牌号的中文地址。模型随包安装，离线运行，无需设置。
+
+| v0.1.18 · 遮住 3 个邮箱 | v0.1.19 · 再遮住 3 个姓名 |
+| :---: | :---: |
+| ![旧版在模拟成员名单中遮住邮箱，左栏姓名仍可见](docs/images/members-018.png) | ![新版同时遮住三位成员的姓名和邮箱，右栏状态仍可见](docs/images/members-019.png) |
+
+两图来自同一张模拟名单的 Mac 自动识别预览，没有手动补遮。LAC 只分析 PaddleOCR 读出的文字，模糊小字、换行地址和聊天中的人名仍可能漏遮。**分享前请核对，漏掉的地方直接拖动补遮。** [查看 16 个场景的对照结果](docs/verification.md#lac)
 
 ## 录制 MP4 和 GIF
 
@@ -127,7 +137,7 @@
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.18](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.18) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.19](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.19) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
 
@@ -205,6 +215,6 @@ Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未�
 
 ## 开发与测试
 
-SnapShade 采用 C++17 共享识别与绘制逻辑，macOS 使用 AppKit 和 ScreenCaptureKit，Windows 使用 Win32。PP-OCRv6 Tiny 负责文字识别，YuNet 检测人脸，模型通过 ONNX Runtime 在 CPU 上运行。
+SnapShade 采用 C++17 共享识别与绘制逻辑，macOS 使用 AppKit 和 ScreenCaptureKit，Windows 使用 Win32。PP-OCRv6 Tiny 负责文字识别，YuNet 检测人脸，两者通过 ONNX Runtime 在 CPU 上运行。[百度 LAC](licenses/LAC-model.txt) 使用 FP16 权重和原始词典，由[本地 C++ 代码](src/lac)推断中文人名和地名，再结合原有规则决定遮挡范围。
 
 [构建与复现](docs/build.md) · [识别范围与性能测试](docs/verification.md) · [小黑猫绘制代码](src/Sticker.cpp) · [第三方模型与许可](licenses/Models.txt)

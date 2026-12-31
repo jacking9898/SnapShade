@@ -65,6 +65,8 @@ for source in scripts/icons.sh scripts/icons.mm mac/MenuIcon.h mac/MenuIcon.mm; 
         break
     fi
 done
+./scripts/prepare-lac.sh
+./scripts/pack-icon.sh
 version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
 archive="SnapShade-$version-mac-arm64$suffix.zip"
 identity=${SNAPSHADE_SIGN_IDENTITY:--}
@@ -101,18 +103,21 @@ if ! install_name=$(otool -arch arm64 -D "$lib" | sed -n '2p') || [[ "$install_n
     exit 1
 fi
 cp mac/Info.plist "$contents/"
-cp build/SnapShade.icns "$contents/Resources/"
+cp build/SnapShade-compact.icns "$contents/Resources/SnapShade.icns"
 sh mac/localizations.sh "$contents/Resources"
+mkdir "$contents/Resources/models"
 if [[ -n "$ort_models" ]]; then
-    mkdir "$contents/Resources/models"
     cp "${ort_files[@]}" "$contents/Resources/models/"
 else
-    cp -R models "$contents/Resources/"
+    cp models/{det.onnx,rec.onnx,yunet.onnx,dict.txt} "$contents/Resources/models/"
 fi
-cp -R licenses "$contents/Resources/"
+cp build/lac/models/{model.fp16,word.dic,q2b.dic,tag.dic} "$contents/Resources/models/"
+mkdir "$contents/Resources/licenses"
+cp licenses/{Models,YuNet,ONNXRuntime,PaddleOCR,ThirdPartyNotices,LAC,LAC-model}.txt \
+    licenses/LAC.sha256 "$contents/Resources/licenses/"
 plutil -lint "$contents/Info.plist"
 clang++ -std=c++17 -mmacosx-version-min=14.0 -arch arm64 -O3 -fobjc-arc -fvisibility=hidden \
-    -Wall -Wextra -Isrc -isystem vendor/ort/include mac/*.mm src/*.cpp \
+    -Wall -Wextra -DSNAPSHADE_PADDLE_LAC -Isrc -isystem vendor/ort/include mac/*.mm src/*.cpp src/lac/*.cpp \
     -framework Cocoa -framework Carbon -framework CoreGraphics -framework ImageIO -framework Security \
     -framework ScreenCaptureKit -framework UniformTypeIdentifiers -framework ServiceManagement \
     -lcompression -framework AVFoundation -framework CoreMedia -framework CoreVideo \

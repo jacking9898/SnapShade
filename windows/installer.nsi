@@ -1,15 +1,15 @@
 Unicode true
 RequestExecutionLevel user
 Name "SnapShade"
-OutFile "..\dist\SnapShade-0.1.18-win-x64-setup.exe"
+OutFile "..\dist\SnapShade-0.1.19-win-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\SnapShade"
 SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 ManifestDPIAware true
-VIProductVersion 0.1.18.0
+VIProductVersion 0.1.19.0
 VIAddVersionKey ProductName "SnapShade"
 VIAddVersionKey FileDescription "SnapShade"
-VIAddVersionKey FileVersion "0.1.18"
+VIAddVersionKey FileVersion "0.1.19"
 VIAddVersionKey LegalCopyright "SnapShade"
 
 !include "MUI2.nsh"
@@ -98,6 +98,10 @@ LangString MissingInstall ${LANG_TRADCHINESE} "找不到相符的安裝記錄，
     !insertmacro Item ${action} "models\rec.onnx"
     !insertmacro Item ${action} "models\yunet.onnx"
     !insertmacro Item ${action} "models\dict.txt"
+    !insertmacro Item ${action} "models\model.fp16"
+    !insertmacro Item ${action} "models\q2b.dic"
+    !insertmacro Item ${action} "models\tag.dic"
+    !insertmacro Item ${action} "models\word.dic"
     !if "${action}" == "install"
         SetOutPath "$INSTDIR\licenses"
     !endif
@@ -105,6 +109,9 @@ LangString MissingInstall ${LANG_TRADCHINESE} "找不到相符的安裝記錄，
     !insertmacro Item ${action} "licenses\YuNet.txt"
     !insertmacro Item ${action} "licenses\ONNXRuntime.txt"
     !insertmacro Item ${action} "licenses\PaddleOCR.txt"
+    !insertmacro Item ${action} "licenses\LAC.txt"
+    !insertmacro Item ${action} "licenses\LAC-model.txt"
+    !insertmacro Item ${action} "licenses\LAC.sha256"
     !insertmacro Item ${action} "licenses\ThirdPartyNotices.txt"
     !insertmacro Item ${action} "licenses\License-VC.txt"
 !macroend
@@ -153,7 +160,7 @@ Section "SnapShade"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\SnapShade.lnk" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "DisplayName" "SnapShade"
-    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.18"
+    WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "0.1.19"
     WriteRegStr HKCU "${UninstallKey}" "DisplayIcon" "$INSTDIR\SnapShade.exe"
     WriteRegStr HKCU "${UninstallKey}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

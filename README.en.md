@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64-reduced.zip"><strong>Mac · Compact</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64.zip">Mac · Standard</a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64-setup.exe"><strong>Windows · Installer</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64.zip">Windows · Portable</a>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64-reduced.zip"><strong>Mac · Compact</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-mac-arm64.zip">Mac · Standard</a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64-setup.exe"><strong>Windows · Installer</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SnapShade-0.1.19-win-x64.zip">Windows · Portable</a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.18">v0.1.18</a> &nbsp;·&nbsp; Native-resolution MP4 &nbsp;·&nbsp; Three GIF sizes &nbsp;·&nbsp; <a href="#check-for-updates">Check for updates</a></sub>
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.19">v0.1.19</a> &nbsp;·&nbsp; <a href="#chinese-names-and-addresses">Chinese names and addresses</a> &nbsp;·&nbsp; Native-resolution MP4 &nbsp;·&nbsp; Three GIF sizes &nbsp;·&nbsp; <a href="#check-for-updates">Check for updates</a></sub>
 </p>
 
 <p align="center">
@@ -29,6 +29,16 @@
   <br>
   <sub>SnapShade 0.1.18 detected the details on this fictional profile and exported the 4-second GIF. Watch the second row as the email appears.</sub>
 </p>
+
+## Chinese names and addresses
+
+When you share a team roster, the names beside the email addresses can identify people too. **v0.1.19** adds Baidu LAC on Mac and Windows. It can spot Chinese names without a “Name” label and flag Chinese street addresses that include a building or house number. The model works offline with no extra setup.
+
+| v0.1.18 · 3 emails masked | v0.1.19 · 3 names and 3 emails masked |
+| :---: | :---: |
+| ![The original scan masks emails but leaves the names visible in the left column](docs/images/members-018.png) | ![The new scan masks both columns and keeps the status of each member visible](docs/images/members-019.png) |
+
+Both Mac previews show the same fictional roster with no manual edits. LAC works on the text PaddleOCR reads. It can miss small or blurry text, names in conversations and addresses split across lines. **Review the result and drag over any gaps before sharing.** [See the 16 test cases](docs/verification.md#lac) (in Chinese).
 
 ## Record once, then choose MP4 or GIF
 
@@ -119,7 +129,7 @@ Only text blocks fully inside the selection and clear of every mask are included
 
 The Mac app is self-signed and has no Apple notarization. The Windows app and installer are unsigned. The Windows build was cross-compiled and still needs testing on a Windows PC. Your system may warn about an unknown publisher.
 
-[SHA-256 checksums](https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SHA256SUMS) · [All releases](https://github.com/jacking9898/SnapShade/releases)
+[SHA-256 checksums](https://github.com/jacking9898/SnapShade/releases/download/v0.1.19/SHA256SUMS) · [All releases](https://github.com/jacking9898/SnapShade/releases)
 
 ### Check for updates
 
@@ -180,7 +190,7 @@ Keep the app at a stable path, such as `dist/mac/SnapShade.app` for a local buil
 
 ## Development and testing
 
-SnapShade shares its C++17 detection and drawing code across platforms. The Mac app uses AppKit and ScreenCaptureKit. Windows uses Win32. PP-OCRv6 Tiny recognizes text and YuNet detects faces. Both run locally on the CPU through ONNX Runtime.
+SnapShade shares its C++17 detection and drawing code across platforms. The Mac app uses AppKit and ScreenCaptureKit. Windows uses Win32. PP-OCRv6 Tiny recognizes text and YuNet detects faces. Both run locally on the CPU through ONNX Runtime. The [C++ implementation](src/lac) of [Baidu LAC](licenses/LAC-model.txt) uses FP16 weights and the original dictionaries to find Chinese names and locations. SnapShade combines those matches with its masking rules.
 
 On macOS, follow the [build guide](docs/build.md) to prepare the dependencies, then run these tests from the repository root. The recording test needs access to the system video encoder and uses synthetic frames.
 
