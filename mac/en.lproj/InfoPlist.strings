@@ -1,1 +1,1 @@
-"NSScreenCaptureUsageDescription" = "SnapShade captures the selected screen only when you take a screenshot. Detection and redaction happen on this Mac.";
+"NSScreenCaptureUsageDescription" = "SnapShade captures a screenshot or records a selected area only when you start it. Detection and redaction happen on this Mac.";

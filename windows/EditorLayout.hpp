@@ -6,7 +6,7 @@
 #include <cstdlib>
 
 namespace win {
-enum class Tool { Mask, Rectangle, Ellipse, Arrow, Pen, Text, Undo, Scroll, Extract, Pin, Reselect, Save, Cancel, Copy, None };
+enum class Tool { Mask, Rectangle, Ellipse, Arrow, Pen, Text, Undo, Scroll, Record, Extract, Pin, Reselect, Save, Cancel, Copy, None };
 
 inline bool contains(snap::Rect r, int x, int y) {
     return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h;
@@ -41,10 +41,10 @@ struct ToolStrip {
 
     void place(int screenWidth, int screenHeight, int dpi, snap::Rect crop, bool alternate) {
         // Scale all coordinates, text and hit targets together on narrow displays.
-        bool compact = screenWidth*96 < dpi*944;
+        bool compact = screenWidth*96 < dpi*992;
         int compactHint = compact ? 134 : 0;
-        scale = std::max(1, std::min({dpi, screenWidth*96/(944-compactHint), screenHeight*96/60}));
-        const int gap = px(8), w = px(928-compactHint), h = px(44);
+        scale = std::max(1, std::min({dpi, screenWidth*96/(992-compactHint), screenHeight*96/60}));
+        const int gap = px(8), w = px(976-compactHint), h = px(44);
         int x = std::clamp(crop.x+crop.w-w, gap, std::max(gap, screenWidth-gap-w));
         int below = crop.y+crop.h+gap, above = crop.y-gap-h;
         bool useBottom = below+h+gap <= screenHeight || above < gap;
@@ -55,9 +55,9 @@ struct ToolStrip {
         };
         auto button = [&](int a, int b) { return slot(a-compactHint,b-compactHint); };
         buttons = {button(284,324), button(324,366), button(366,408), button(408,448),
-                   button(448,488), button(488,528), button(532,575), button(575,619),
-                   button(619,655), button(655,695), button(695,753), button(753,793),
-                   button(793,844), button(850,922)};
+                   button(448,488), button(488,528), button(532,575), button(575,619), button(619,667),
+                   button(667,703), button(703,743), button(743,801), button(801,841),
+                   button(841,892), button(898,970)};
         status = slot(30,146);
         hint = slot(146,280-compactHint);
 

@@ -50,3 +50,23 @@
 "scroll.cancel" = "取消";
 "scroll.done" = "完成";
 "scroll.review" = "長圖 · 核對遮罩";
+
+"tool.record" = "錄製影片或 GIF";
+"record.size" = "目前選取的尺寸無法錄製，請調整範圍";
+"record.gifSize" = "GIF 長邊上限 (px)";
+"record.gifTip" = "範圍較小時保留原始尺寸，不放大。此選項僅影響 GIF。";
+"record.error" = "錄製或遮蔽失敗，請重新框選後再試";
+"record.title" = "錄製選取範圍  ·  %d × %d";
+"record.note" = "錄製綠框內的畫面，最長 60 秒，不錄聲音和標註。每幀重新辨識，遮蔽會跟隨內容移動。快速移動時可能遺漏，分享前請檢查。";
+"record.start" = "開始錄製";
+"record.preparing" = "正在準備錄製…";
+"record.stop" = "結束";
+"record.finishing" = "正在處理最後一幀…";
+"record.review" = "拖移進度條檢查遮蔽效果，確認後再儲存";
+"record.partial" = "錄製中斷，已保留處理完成的片段，請檢查";
+"record.seek" = "檢視錄製畫面";
+"record.back" = "捨棄並返回";
+"record.mp4" = "儲存 MP4…";
+"record.gif" = "儲存 GIF…";
+"record.saving" = "正在儲存";
+"record.failed" = "儲存失敗，請重試";

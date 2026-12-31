@@ -14,6 +14,9 @@ void FinishRecognizer(void);
 - (void)setWindowTargets:(NSArray<NSValue *> *)targets initialPointer:(NSPoint)pointer;
 - (void)scan;
 - (void)stopScroll;
+- (void)finishRecording;
+- (void)stopRecording;
+@property(nonatomic) BOOL demo;
 @property(nonatomic, copy) void (^onExit)(void);
 @end
 

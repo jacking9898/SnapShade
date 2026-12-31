@@ -1,6 +1,7 @@
 // Hidden-window tests. No screen capture, pasteboard calls or model downloads.
 #import "../Pin.h"
 #import "../Scroll.h"
+#import "../Recorder.h"
 #import "../Canvas.h"
 #import "../Localization.h"
 #include "SnapShade.hpp"
@@ -41,6 +42,7 @@ Result detect(const uint8_t *pixels, int width, int height, int stride) {
 - (void)closeTextPreview:(id)sender;
 - (void)extractText:(id)sender;
 - (void)scrollCapture:(id)sender;
+- (void)record:(id)sender;
 - (void)endScroll:(CGImageRef)image error:(NSString *)error;
 - (NSData *)redactedPNG;
 @end
@@ -287,7 +289,11 @@ static void checkToolNames(ShadePanel *panel, CGImageRef image) {
             assert(NSEqualRects(frame,button.frame));
         }
     }
-    assert(count == 14);
+    assert(count == 15);
+    assert(!tool(canvas,@selector(record:)).enabled);
+    snap::Result empty{};
+    [canvas finish:&empty];
+    assert(tool(canvas,@selector(record:)).enabled);
     assert(tool(canvas,@selector(extractText:)).enabled);
     assert(!tool(canvas,@selector(undo:)).enabled);
     // With a full-screen crop the caption must flip above the strip.
@@ -305,6 +311,92 @@ static void checkToolNames(ShadePanel *panel, CGImageRef image) {
 
 // Feed synthetic viewports to the same callback used by ScreenCaptureKit.
 // A suspended or late callback must never discard or extend a paused strip.
+@interface ShadeRecorder (Test)
+- (void)beginSampling;
+- (void)start:(id)sender;
+- (void)cancel:(id)sender;
+- (void)captured:(CGImageRef)image time:(double)elapsed;
+- (void)exportTo:(NSURL *)target gif:(BOOL)gif;
+@end
+
+// Substitute only the screen source, permission check and window visibility.
+// Exercise the production timer, worker, stop, preview and export callbacks.
+@interface TestRecorder : ShadeRecorder
+@property(nonatomic) BOOL granted;
+@property(nonatomic) CGImageRef image;
+@property(nonatomic) int requests;
+@property(nonatomic, strong) NSPanel *controls;
+@end
+@implementation TestRecorder
+- (BOOL)hasDirectAccess { return self.granted; }
+- (void)present:(NSPanel *)window { self.controls = window; }
+- (void)prepareDisplay:(int)retries { [self beginSampling]; }
+- (void)requestFrameAt:(double)elapsed {
+    ++_requests;
+    [self captured:self.image time:elapsed];
+}
+@end
+
+static void checkRecording(ShadePanel *panel, CGImageRef image) {
+    auto queue = dispatch_queue_create("test.recording",DISPATCH_QUEUE_SERIAL);
+    for (int scenario=0; scenario<4; ++scenario) @autoreleasepool {
+        auto recorder = [TestRecorder new];
+        recorder.image = image;
+        recorder.granted = scenario > 0;
+        __block int callbacks = 0;
+        [recorder begin:panel crop:CGRectMake(0,0,1600,1000) source:image radius:0
+              automatic:{} manual:{{32,32,80,40}} queue:queue
+             completion:^(BOOL saved, NSString *error) {
+                 ++callbacks;
+                 assert((error.length > 0) == (scenario==0));
+                 assert(saved == (scenario==3));
+             }];
+        assert(!recorder.requests);
+        if (!scenario) { assert(callbacks==1); continue; }
+        assert(recorder.controls && !recorder.controls.visible);
+        if (scenario==1) {
+            [recorder cancel:nil];
+            assert(!recorder.requests && callbacks==1);
+            continue;
+        }
+        [recorder start:nil];
+        assert(recorder.requests==1);
+        [recorder finishCapture]; // stop before the worker completes
+        auto wait = ^(BOOL (^ready)(void)) {
+            for (int n=0; n<500 && !ready(); ++n)
+                [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
+            assert(ready());
+        };
+        wait(^BOOL{
+            for (NSView *v in recorder.controls.contentView.subviews)
+                if ([v isKindOfClass:NSImageView.class] && ((NSImageView *)v).image) return YES;
+            return NO;
+        });
+        assert(callbacks==0 && recorder.requests==1 && !recorder.controls.visible);
+        NSSegmentedControl *sizes = nil;
+        for (NSView *v in recorder.controls.contentView.subviews)
+            if ([v isKindOfClass:NSSegmentedControl.class]) sizes = (NSSegmentedControl *)v;
+        assert(sizes && sizes.segmentCount==3 && sizes.selectedSegment==1);
+        assert([[sizes labelForSegment:1] isEqual:@"1440"] && sizes.accessibilityLabel.length);
+        if (scenario==2) [recorder cancel:nil];
+        else {
+            NSURL *dest = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+                [NSUUID.UUID.UUIDString stringByAppendingString:@".gif"]]];
+            sizes.selectedSegment = 0;
+            [recorder exportTo:dest gif:YES];
+            wait(^BOOL{ return callbacks==1; });
+            auto data = [NSData dataWithContentsOfURL:dest];
+            assert(data.length>6 && !memcmp(data.bytes,"GIF89a",6));
+            auto header = static_cast<const uint8_t *>(data.bytes);
+            assert(data.length>=10 && header[6]+256*header[7]==960 && header[8]+256*header[9]==600);
+            assert([NSFileManager.defaultManager removeItemAtURL:dest error:nil]);
+        }
+        [recorder invalidate];
+        assert(callbacks==1);
+    }
+    puts("Recording controls: permission, cancel, stop in-flight, preview, GIF save passed");
+}
+
 @interface ShadeScroll (Test)
 - (BOOL)seed:(CGImageRef)image crop:(CGRect)crop;
 - (void)accept:(CGImageRef)image finalSample:(BOOL)finalSample;
@@ -428,6 +520,7 @@ static void checkLongReview(ShadePanel *panel, CGImageRef image) {
     CGContextRelease(ctx);
     ShadeCanvas *editor = (ShadeCanvas *)panel.contentView;
     assert(editor != original && !tool(editor,@selector(scrollCapture:)).enabled);
+    assert(!tool(editor,@selector(record:)).enabled);
     auto deadline = [NSDate dateWithTimeIntervalSinceNow:3];
     while (![editor selectedText] && deadline.timeIntervalSinceNow > 0)
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
@@ -1091,6 +1184,7 @@ int main(int argc, const char *argv[]) {
         @autoreleasepool { checkTextPreview(image); }
         @autoreleasepool { checkToolNames(panel, image); }
         @autoreleasepool { checkInterruptedScroll(); }
+        @autoreleasepool { checkRecording(panel, image); }
         @autoreleasepool { checkLongReview(panel, image); }
         @autoreleasepool { checkAnnotations(panel, image); }
         panel.contentView = canvas;

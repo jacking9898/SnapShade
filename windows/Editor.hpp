@@ -8,11 +8,16 @@
 #include <optional>
 
 namespace win {
+class Movie;
 class Editor {
 public:
     explicit Editor(HWND window) : hwnd(window), detector(window) {}
     bool active() const { return bool(frame); }
-    bool busy() const { return inDialog || scrolling(); }
+    bool busy() const { return inDialog || scrolling() || recording(); }
+    bool recording() const { return bool(movie); }
+    static constexpr UINT recordTimer = 732;
+    void tickRecording();
+    void finishRecording(bool accept);
     void start();
     static constexpr UINT scrollTimer = 731;
     static constexpr UINT scrollEnd = WM_APP + 18;
@@ -52,6 +57,11 @@ private:
     std::unique_ptr<Surface> review;
     RECT viewport{}, desktopCrop{};
     HWND controls{}, progress{}, doneButton{};
+    std::shared_ptr<Movie> movie;
+    void beginRecording();
+    void closeRecording();
+    void openControls(bool video);
+    void closeControls();
     void beginScroll();
     void closeScroll();
     void reviewStrip();

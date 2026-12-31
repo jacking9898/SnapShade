@@ -32,7 +32,9 @@ clang++ -fobjc-arc -std=c++17 -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
 "$language" system -AppleLanguages '(zh-Hant-TW)'
 clang++ -fobjc-arc -std=c++17 -Isrc -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
     -framework Cocoa -framework UniformTypeIdentifiers -framework ImageIO -framework CoreGraphics \
-    mac/Localization.mm mac/Canvas.mm mac/Pin.mm mac/Scroll.mm -framework ScreenCaptureKit src/Sticker.cpp mac/tests/CanvasTests.mm -o "$canvas"
+    mac/Localization.mm mac/Canvas.mm mac/Pin.mm mac/Scroll.mm mac/Recorder.mm mac/RecordingClip.mm \
+    -lcompression -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework ScreenCaptureKit \
+    src/Gif.cpp src/Sticker.cpp mac/tests/CanvasTests.mm -o "$canvas"
 "$canvas" "$@"
 clang++ -fobjc-arc -std=c++17 -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
     -framework Cocoa mac/MenuIcon.mm mac/tests/MenuIconTests.mm -o "$TMPDIR/menu-icon-tests"

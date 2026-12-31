@@ -66,8 +66,10 @@ void testToolbar() {
             }
         }
     }
-    strip.place(1280, 720, 96, {250,100,700,350}, false);
-    assert(strip.bar.x+strip.bar.w == 950 && strip.bar.y > 450);
+    strip.place(1280, 720, 96, {300,100,700,350}, false);
+    assert(strip.bar.x+strip.bar.w == 1000 && strip.bar.y > 450);
+    auto record = strip.buttons[static_cast<size_t>(Tool::Record)];
+    assert(strip.hit(record.x + record.w/2,record.y + record.h/2) == Tool::Record);
     strip.place(1280, 720, 96, {250,400,700,310}, false);
     assert(strip.bar.y+strip.bar.h < 400);
     strip.place(1280, 720, 96, {0,0,1280,720}, false);

@@ -12,6 +12,10 @@ clang++ "${flags[@]}" windows/tests/Pixels.cpp src/Sticker.cpp -o build/win-pixe
 build/win-pixels-test
 clang++ "${flags[@]}" tests/capture-tools.cpp -o build/capture-tools-test
 build/capture-tools-test
+clang++ "${flags[@]}" tests/recording.cpp src/Sticker.cpp -o build/recording-test
+build/recording-test
+clang++ "${flags[@]}" src/Gif.cpp tests/gif.cpp -framework CoreGraphics -framework ImageIO -framework CoreFoundation -o build/gif-test
+build/gif-test
 clang++ "${flags[@]}" windows/tests/EditorLayout.cpp -o build/win-layout-test
 build/win-layout-test
 clang++ "${flags[@]}" windows/tests/UiText.cpp -o build/win-ui-text-test

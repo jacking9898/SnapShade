@@ -115,6 +115,7 @@ clang++ -std=c++17 -mmacosx-version-min=14.0 -arch arm64 -O3 -fobjc-arc -fvisibi
     -Wall -Wextra -Isrc -isystem vendor/ort/include mac/*.mm src/*.cpp \
     -framework Cocoa -framework Carbon -framework CoreGraphics -framework ImageIO -framework Security \
     -framework ScreenCaptureKit -framework UniformTypeIdentifiers -framework ServiceManagement \
+    -lcompression -framework AVFoundation -framework CoreMedia -framework CoreVideo \
     "$lib" -Wl,-dead_strip,-rpath,@executable_path/../Frameworks \
     -o "$contents/MacOS/SnapShade"
 strip -x "$contents/MacOS/SnapShade"

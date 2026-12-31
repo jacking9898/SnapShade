@@ -50,3 +50,23 @@
 "scroll.cancel" = "取消";
 "scroll.done" = "完成";
 "scroll.review" = "长图 · 核对遮挡";
+
+"tool.record" = "录制视频或 GIF";
+"record.size" = "当前选区尺寸不支持录制，请调整范围";
+"record.gifSize" = "GIF 长边上限 (px)";
+"record.gifTip" = "选区较小时保留原始尺寸，不放大。此选项仅影响 GIF。";
+"record.error" = "录制或打码失败，请重新框选后再试";
+"record.title" = "录制选区  ·  %d × %d";
+"record.note" = "录制绿框内的画面，最长 60 秒，不录声音和标注。每帧重新识别，遮挡会跟随内容移动。快速移动时可能漏遮，分享前请检查。";
+"record.start" = "开始录制";
+"record.preparing" = "正在准备录制…";
+"record.stop" = "结束";
+"record.finishing" = "正在处理最后一帧…";
+"record.review" = "拖动进度条检查打码效果，确认后再保存";
+"record.partial" = "录制中断，已保留处理完成的片段，请检查";
+"record.seek" = "查看录制画面";
+"record.back" = "放弃并返回";
+"record.mp4" = "保存 MP4…";
+"record.gif" = "保存 GIF…";
+"record.saving" = "正在保存";
+"record.failed" = "保存失败，请重试";

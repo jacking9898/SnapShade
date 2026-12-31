@@ -1,1 +1,1 @@
-"NSScreenCaptureUsageDescription" = "SnapShade 只在你主動截圖時擷取所選的螢幕畫面，並在這台 Mac 上辨識和遮蔽敏感資訊。";
+"NSScreenCaptureUsageDescription" = "只在你主動截圖或錄製選取範圍時擷取螢幕畫面，辨識與遮蔽都在這台 Mac 上完成。";

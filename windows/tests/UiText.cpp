@@ -62,6 +62,13 @@ int main() {
                              portableUpdate, networkError, invalidUpdate, storeError, launchError})
             assert(*message(lang));
         for (const auto& button : buttons) assert(*button(lang));
+        for (const auto& message : {recordName,recordTitle,recordDetails,recordStart,recordLive,
+                                    recordStopping,recordSaving,recordFailed,recordSaveFailed,
+                                    recordTruncated,gifSize,gifSizeDetails,saveGif})
+            assert(*message(lang));
+        assert(std::wstring(mp4File(lang)).find(L"*.mp4") != std::wstring::npos);
+        assert(std::wstring(gifFile(lang)).find(L"*.gif") != std::wstring::npos);
+        assert(std::wstring(recordDetails(lang)).find(L"60") != std::wstring::npos);
         assert(std::wstring(instructions(lang)).find(L"Ctrl + Z") != std::wstring::npos);
         assert(std::wstring(aim(lang)).find(L"Esc") != std::wstring::npos);
         auto window = lang == Language::English ? L"window" :

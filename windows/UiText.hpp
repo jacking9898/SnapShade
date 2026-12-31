@@ -94,14 +94,17 @@ inline constexpr Text instructions{
     L"Click the tray icon to capture or right-click it for the menu. Detection runs on your PC and may miss details. Check the image before sharing.\n\n"
     L"Click a highlighted window, drag to select an area, or press Ctrl + A for the full screen. Drag the edges to resize or the size label to move the selection.\n\n"
     L"Drag on empty space to add a mask. Drag a cat to move it or its edges to resize. Right-click a cat to remove it. Press Ctrl + Z or click Undo to restore it.\n\n"
+    L"Record captures silent video. Finish to save as MP4 or GIF. Check moving masks before sharing.\n\n"
     L"Enter copies, Ctrl + S saves, Tab moves the toolbar, and Esc cancels.",
     L"左键点击托盘图标也可截图，右键打开菜单。识别仅在本机进行，可能遗漏，请检查后再导出。\n\n"
     L"单击高亮的窗口选中整窗，拖动自由框选，Ctrl + A 全屏。拖动外框边角调整范围，拖尺寸标签移动选区。\n\n"
     L"在选区空白处拖动补遮。拖小黑移动，拖边角缩放。右键点小黑删除遮挡，按 Ctrl + Z 或点击撤销可恢复。\n\n"
+    L"点「录制」录下选区内的无声画面，结束后可选 MP4 或 GIF。请在分享前检查移动中的遮挡。\n\n"
     L"回车复制，Ctrl + S 保存，Tab 移动工具栏，Esc 取消。",
     L"按一下系統匣圖示也可截圖，按右鍵開啟選單。辨識只在本機進行，可能有遺漏，請確認後再匯出。\n\n"
     L"按一下反白的視窗即可選取整個視窗，拖曳可自由框選，按 Ctrl + A 選取全螢幕。拖曳外框邊角可調整範圍，拖曳尺寸標籤可移動選取範圍。\n\n"
     L"在空白處拖曳可新增遮罩。拖曳小黑可移動遮罩，拖曳邊角可調整大小。在小黑上按右鍵可移除遮罩，按 Ctrl + Z 或點選「復原」可還原。\n\n"
+    L"按「錄製」錄下選取範圍內的無聲畫面，結束後可選 MP4 或 GIF。請在分享前檢查移動中的遮罩。\n\n"
     L"按 Enter 複製，Ctrl + S 儲存，Tab 移動工具列，Esc 取消。"};
 inline constexpr Text start{L"Start capture", L"开始截图", L"開始截圖"};
 inline constexpr Text dismiss{L"Got it", L"知道了", L"知道了"};
@@ -140,11 +143,41 @@ inline constexpr Text scrollFailed{L"Choose a larger scrolling area and retry.",
 inline constexpr Text scrollDone{L"Finish", L"完成", L"完成"};
 inline constexpr Text scrollCancel{L"Cancel", L"取消", L"取消"};
 inline constexpr Text scrollName{L"Scrolling capture", L"滚动截图", L"捲動截圖"};
+inline constexpr Text recordName{L"Record MP4 / GIF", L"录制 MP4 / GIF", L"錄製 MP4 / GIF"};
+inline constexpr Text recordTitle{L"Record this area?", L"录制这个区域？", L"錄製此範圍？"};
+inline constexpr Text recordDetails{
+    L"Record up to 60 seconds of silent video at this fixed position. Automatic masks are detected again. Manual masks are tracked. Annotations are omitted.\n\nMoving details may be missed. Check the result before sharing. Finish to choose MP4 or GIF.",
+    L"固定录制选区内的无声画面，最长 60 秒。自动遮挡将重新识别，即使之前已移除。手动遮挡会跟随画面，标注不录入。\n\n移动中可能漏遮，请在分享前检查。结束后可选 MP4 或 GIF。",
+    L"固定錄製選取範圍內的無聲畫面，最長 60 秒。自動遮罩會重新辨識，即使先前已移除。手動遮罩會跟隨畫面，標註不錄入。\n\n移動中可能遺漏，請在分享前檢查。結束後可選 MP4 或 GIF。"};
+inline constexpr Text recordStart{L"Start recording", L"开始录制", L"開始錄製"};
+inline constexpr Text recordLive{L"Recording", L"录制中", L"錄製中"};
+inline constexpr Text recordStopping{L"Finishing redaction…", L"正在完成打码…", L"正在完成遮罩…"};
+inline constexpr Text recordSaving{L"Saving…", L"正在保存…", L"正在儲存…"};
+inline constexpr Text recordTruncated{
+    L"Recording stopped early because the cache limit was reached or disk space is low. You can save the completed portion.",
+    L"录制缓存达到上限或磁盘空间不足，录制已提前结束。你可以保存已完成打码的部分。",
+    L"錄製快取達到上限或磁碟空間不足，錄製已提前結束。你可以儲存已完成遮罩的部分。"};
+inline constexpr Text recordFailed{
+    L"Recording stopped. Check the selection, display and available disk space. No video was saved.",
+    L"录制已停止，未保存文件。请检查选区大小、显示器和可用磁盘空间。", L"錄製已停止，未儲存檔案。請檢查範圍大小、顯示器和可用磁碟空間。"};
+inline constexpr Text recordSaveFailed{
+    L"Could not save. Try another location or format. MP4 requires Windows Media Foundation and an H.264 encoder (HEVC for larger resolutions).",
+    L"保存失败，请换个位置或格式。MP4 需要 Windows 媒体组件和 H.264 编码器，超大分辨率需要 HEVC 编码器。",
+    L"儲存失敗，請更換位置或格式。MP4 需要 Windows 媒體元件和 H.264 編碼器，超大解析度需要 HEVC 編碼器。"};
+inline constexpr Text mp4File{L"MP4 at original resolution (*.mp4)", L"MP4 原始分辨率 (*.mp4)", L"MP4 原始解析度 (*.mp4)"};
+inline constexpr Text gifFile{L"Animated GIF (*.gif)", L"GIF 动图 (*.gif)", L"GIF 動圖 (*.gif)"};
+inline constexpr Text gifSize{L"Choose the GIF size", L"选择 GIF 尺寸", L"選擇 GIF 尺寸"};
+inline constexpr Text gifSizeDetails{
+    L"Choose the maximum long edge. The final dimensions are shown on the right. Smaller recordings stay at their original size.",
+    L"选择长边上限。右侧是导出尺寸，较小的画面保持原始大小。",
+    L"選擇長邊上限。右側是匯出尺寸，較小的畫面保持原始大小。"};
+inline constexpr Text saveGif{L"Save GIF", L"保存 GIF", L"儲存 GIF"};
 inline constexpr Text buttons[]{
     {L"Mask", L"打码", L"遮罩"}, {L"Box", L"矩形", L"矩形"},
     {L"Oval", L"椭圆", L"橢圓"}, {L"Arrow", L"箭头", L"箭頭"},
     {L"Pen", L"画笔", L"畫筆"}, {L"Text", L"文字", L"文字"},
     {L"Undo", L"撤销", L"復原"}, {L"Scroll", L"滚动", L"捲動"},
+    {L"Record", L"录制", L"錄製"},
     {L"OCR", L"提字", L"擷取"}, {L"Pin", L"贴图", L"釘選"}, {L"Reselect", L"重选", L"重選"},
     {L"Save", L"保存", L"儲存"}, {L"Cancel", L"取消", L"取消"}, {L"Copy", L"复制", L"複製"}};
 inline constexpr Text aim{L"Drag to select  ·  Ctrl + A All  ·  Esc Cancel",

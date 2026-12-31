@@ -1,5 +1,6 @@
 #import "Canvas.h"
 #import "Scroll.h"
+#import "Recorder.h"
 #include "CaptureTools.hpp"
 #import "Pin.h"
 #import "Annotation.h"
@@ -84,6 +85,7 @@ NSBezierPath *selectionPath(NSRect box, CGFloat radius) {
 struct Mask {
     CGRect pixels;
     bool manual = false;
+    bool adjusted = false;
 };
 
 struct Edit {
@@ -94,9 +96,8 @@ struct Edit {
 
 enum Handle { top = 1, left = 2, bottom = 4, right = 8 };
 using snap::Mark;
-// Thirteen 33-point slots, two group gaps and the outer padding.
-constexpr CGFloat toolWidth = 13*35 + 2*7 + 14;
-enum Tool { maskTool, rectTool, ellipseTool, arrowTool, penTool, textTool, undoTool, scrollTool, ocrTool, pinTool, reselectTool, saveTool, cancelTool, copyTool };
+enum Tool { maskTool, rectTool, ellipseTool, arrowTool, penTool, textTool, undoTool, scrollTool, recordTool, ocrTool, pinTool, reselectTool, saveTool, cancelTool, copyTool };
+constexpr CGFloat toolWidth = copyTool*35 + 2*7 + 14;
 
 // Hit test once on mouse-down. Crossing a mask or the crop boundary during
 // a drag never changes what the user grabbed.
@@ -424,6 +425,8 @@ void FinishRecognizer(void) {
     ShadeTextPreview *_textPreview;
     std::vector<snap::TextRun> _runs;
     ShadeScroll *_session;
+    ShadeRecorder *_recorder;
+    Tool _noticeTool;
     BOOL _stitched;
     std::shared_ptr<Frame> _frame;
     NSRect _imageBox, _selection, _toolbar;
@@ -470,6 +473,7 @@ void FinishRecognizer(void) {
             [self button:@"" icon:@"textformat" action:@selector(chooseTool:) help:editorText(@"tool.text")],
             [self button:@"" icon:@"arrow.uturn.backward" action:@selector(undo:) help:editorText(@"tool.undo")],
             [self button:@"" icon:@"arrow.up.and.down.square" action:@selector(scrollCapture:) help:editorText(@"tool.scroll")],
+            [self button:@"" icon:@"video.fill" action:@selector(record:) help:editorText(@"tool.record")],
             [self button:@"" icon:@"text.viewfinder" action:@selector(extractText:) help:editorText(@"tool.ocr")],
             [self button:@"" icon:@"pin.fill" action:@selector(pin:) help:editorText(@"tool.pin")],
             [self button:@"" icon:@"rectangle.dashed" action:@selector(reselect:) help:editorText(@"tool.reselect")],
@@ -671,6 +675,7 @@ void FinishRecognizer(void) {
 }
 
 - (void)showScrollNotice:(NSString *)message {
+    _noticeTool = scrollTool;
     _scrollNotice = message;
     self.needsDisplay = YES;
     NSAccessibilityPostNotificationWithUserInfo(self, NSAccessibilityAnnouncementRequestedNotification,
@@ -911,6 +916,7 @@ void FinishRecognizer(void) {
             _buttons[i].accessibilityValue = @(_buttons[i].activeTool);
         }
         _buttons[scrollTool].enabled = !_stitched;
+        _buttons[recordTool].enabled = !_demo && !_stitched && _done && !_failed;
         _buttons[pinTool].enabled = _buttons[saveTool].enabled = _buttons[copyTool].enabled = !_failed;
 
         CGFloat width = _statusWidth+_hintWidth+toolWidth+_copyWidth, height = 46;
@@ -1066,8 +1072,8 @@ void FinishRecognizer(void) {
         for (CGFloat x : {NSMinX(_buttons[undoTool].frame)-6, NSMinX(_buttons[cancelTool].frame)-5})
             [NSBezierPath fillRect:NSMakeRect(x, NSMinY(_toolbar)+13, 1, 20)];
         // Recognition can refresh the status, and narrow toolbars omit it.
-        if (_scrollNotice && (!_hoverButton || _hoverButton == _buttons[scrollTool])) {
-            NSRect notice = [self captionRect:_scrollNotice anchor:_buttons[scrollTool].frame];
+        if (_scrollNotice && (!_hoverButton || _hoverButton == _buttons[_noticeTool])) {
+            NSRect notice = [self captionRect:_scrollNotice anchor:_buttons[_noticeTool].frame];
             badge(notice, 8);
             label(_scrollNotice, notice, NSColor.whiteColor, 13);
         } else if (_hoverButton) {
@@ -1180,6 +1186,7 @@ void FinishRecognizer(void) {
         if (!CGRectEqualToRect(changed, mask.pixels)) {
             _history.emplace_back(Edit{_drag.index, mask});
             mask.pixels = changed;
+            mask.adjusted = true;
         }
     } else if (_tool != Mark::Mask) {
         [self commitMark];
@@ -1348,9 +1355,48 @@ void FinishRecognizer(void) {
     else { _status = editorText(@"status.export.failed"); self.needsDisplay = YES; }
 }
 
+- (void)record:(id)sender {
+    [self finishText:YES];
+    if (_demo || _recorder || _session || _stitched || _textPreview || !_done || _failed ||
+        _drag.action != Action::none || NSIsEmptyRect(_selection) || !self.window.isVisible) return;
+    _pending = Output::none;
+    _scrollNotice = nil;
+    std::vector<snap::Rect> automatic, manual;
+    for (auto &mask : _masks) {
+        CGRect b = mask.pixels;
+        (mask.manual || mask.adjusted ? manual : automatic).push_back(
+            {int(b.origin.x),int(b.origin.y),int(b.size.width),int(b.size.height)});
+    }
+    _recorder = [ShadeRecorder new];
+    __weak ShadeCanvas *owner = self;
+    [_recorder begin:self.window crop:[self pixels:_selection] source:_frame->image
+              radius:_selectionRadius*_frame->width/NSWidth(_imageBox)
+           automatic:automatic manual:manual queue:worker()
+          completion:^(BOOL saved, NSString *error) {
+        ShadeCanvas *view = owner;
+        if (!view) return;
+        view->_recorder = nil;
+        if (saved) { if (view.onExit) view.onExit(); return; }
+        [view refresh];
+        [view.window makeKeyAndOrderFront:nil];
+        [view.window makeFirstResponder:view];
+        if (error) {
+            [view showScrollNotice:error];
+            view->_noticeTool = recordTool;
+            NSBeep();
+        }
+    }];
+}
+
+- (void)finishRecording { [_recorder finishCapture]; }
+- (void)stopRecording {
+    [_recorder invalidate];
+    _recorder = nil;
+}
+
 - (void)scrollCapture:(id)sender {
     [self finishText:YES];
-    if (_textPreview || _session || _stitched || NSIsEmptyRect(_selection) || _drag.action != Action::none) return;
+    if (_textPreview || _session || _recorder || _stitched || NSIsEmptyRect(_selection) || _drag.action != Action::none) return;
     _pending = Output::none;
     // Never silently discard edits or deliberately removed automatic masks.
     if (!_marks.empty() || std::any_of(_history.begin(), _history.end(), [](const auto &edit) {

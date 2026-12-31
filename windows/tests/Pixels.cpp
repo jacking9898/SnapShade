@@ -1,9 +1,90 @@
 #include "../Pixels.hpp"
+#include "../MovieGeometry.hpp"
 #include <cassert>
 
 namespace {
 constexpr uint32_t black = 0xff000000;
 constexpr uint32_t white = 0xffffffff;
+
+void testMovieGeometry() {
+    const win::MovieSize uhd{3840,2160};
+    constexpr uint64_t mib = 1024*1024;
+    auto limit = uhd.cacheLimit();
+    assert(limit == 2048*mib);
+    assert((win::MovieSize{640,360}.cacheLimit() == 512*mib));
+    assert((win::MovieSize{5120,2880}.cacheLimit() == 2048*mib));
+    assert(win::fitsMovieCache(limit,limit-8,8,win::movieReserve+8));
+    assert(!win::fitsMovieCache(limit,limit-8,9,UINT64_MAX));
+    assert(!win::fitsMovieCache(limit,limit,1,UINT64_MAX));
+    assert(!win::fitsMovieCache(limit,UINT64_MAX,1,UINT64_MAX));
+    assert(!win::fitsMovieCache(limit,1,UINT64_MAX,UINT64_MAX));
+    assert(!win::fitsMovieCache(limit,0,8,win::movieReserve+7));
+    assert(!win::fitsMovieCache(limit,0,8,0));
+    static_assert(win::movieGifDefault == 1440);
+    static_assert(win::movieGifEdges[0] == 960 && win::movieGifEdges[1] == 1440 && win::movieGifEdges[2] == 1920);
+    assert(uhd.mp4().width == 3840 && uhd.mp4().height == 2160);
+    assert(uhd.supported() && !uhd.mp4().needsHevc());
+    assert((!win::MovieSize{4095,2303}.mp4().needsHevc()));
+    assert((win::MovieSize{4097,2160}.mp4().needsHevc()));
+    assert((win::MovieSize{4096,2305}.mp4().needsHevc()));
+    assert((win::MovieSize{8192,4320}.supported()));
+    assert((!win::MovieSize{8193,4320}.supported()));
+    assert((!win::MovieSize{8192,4321}.supported()));
+    assert(uhd.gif(win::movieGifDefault).width == 1440 && uhd.gif(win::movieGifDefault).height == 810);
+    win::MovieSize square{3072,3072};
+    assert(square.gif(1920).width == 1920 && square.gif(1920).height == 1920);
+    for (int w : {17,320,1440,1920,3456,4096,7680}) {
+        for (int h : {133,900,1080,1440,2016,2160,4320}) {
+            win::MovieSize source{w,h};
+            auto mp4 = source.mp4();
+            assert(mp4.width == w + w%2 && mp4.height == h + h%2);
+            auto frame = source.recognition();
+            assert(frame.width <= w && frame.height <= h);
+            assert(frame.width % 2 == 0 && frame.height % 2 == 0);
+            assert(frame.width <= 1920 && frame.height <= 1920);
+            assert(frame.width * frame.height <= 1920 * 1080);
+            for (int edge : win::movieGifEdges) {
+                auto gif = source.gif(edge);
+                assert(std::max(gif.width,gif.height) == std::min(edge,std::max(w,h)));
+                assert(gif.width <= w && gif.height <= h);
+                assert(std::abs(gif.width*h - gif.height*w) <= std::max(w,h)/2);
+            }
+            snap::Rect crop{70,130,w,h};
+            auto clipped = frame.map(crop,{0,0,w+80,h+240});
+            assert(clipped.x == 0 && clipped.y == 0 && clipped.w == frame.width && clipped.h == frame.height);
+            auto corner = frame.map(crop,{70+w-1,130+h-1,10,10});
+            assert(corner.x == frame.width-1 && corner.y == frame.height-1);
+            assert(corner.w == 1 && corner.h == 1);
+            assert(!frame.map(crop,{70+w,130,10,10}).w);
+        }
+    }
+    auto full = uhd.recognition();
+    assert(full.width == 1920 && full.height == 1080);
+    auto b = full.map({3,7,3840,2160},{4,8,14,8});
+    assert(b.x == 0 && b.y == 0 && b.w == 8 && b.h == 5);
+}
+
+void testMovieColor() {
+    // Black and white on top, red and blue on the bottom, opaque or not.
+    const uint32_t red=0x00ff0000, blue=0xff0000ff;
+    const uint32_t colors[16] = {black,black,white,white, black,black,white,white,
+                                 red,red,blue,blue, red,red,blue,blue};
+    std::vector<uint8_t> bytes(24);
+    win::toNv12(reinterpret_cast<const uint8_t*>(colors),4,4,bytes.data());
+    const std::vector<uint8_t> expected = {16,16,235,235,16,16,235,235,82,82,41,41,82,82,41,41,
+                                           128,128,128,128,90,240,240,110};
+    assert(bytes == expected);
+    // The final row/column must be replicated, with neither out-of-bounds
+    // reads nor any resampling of the rest of the native selection.
+    for (int w : {3,4}) for (int h : {3,4}) {
+        std::vector<uint32_t> odd;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) odd.push_back(colors[y*4+x]);
+        std::vector<uint8_t> result(24);
+        win::toNv12(reinterpret_cast<const uint8_t*>(odd.data()),w,h,result.data());
+        assert(result == expected);
+    }
+}
 
 void testCropAndClipboard() {
     const uint32_t source[] = {
@@ -168,6 +249,8 @@ void testDragFrames() {
 } // namespace
 
 int main() {
+    testMovieGeometry();
+    testMovieColor();
     testCropAndClipboard();
     testProportions();
     testStripCoverage();

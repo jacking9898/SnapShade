@@ -200,6 +200,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 }
 
 - (void)capture:(id)sender {
+    if (_panel && !sender) [(ShadeCanvas *)_panel.contentView finishRecording];
     if (_capture || _panel || NSApp.modalWindow || _demo || _restarting) return;
     _update.suspended = YES;
     _capture = [ShadeCapture new];
@@ -245,6 +246,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 - (void)show:(CGImageRef)image screen:(NSScreen *)screen {
     NSRect bounds = NSMakeRect(0, 0, screen.frame.size.width, screen.frame.size.height);
     ShadeCanvas *canvas = [[ShadeCanvas alloc] initWithImage:image frame:bounds];
+    canvas.demo = _demo;
     __weak SnapApp *owner = self;
     canvas.onExit = ^{ [owner endCapture]; };
     _panel = [[ShadePanel alloc] initWithContentRect:screen.frame
@@ -270,6 +272,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 }
 
 - (void)endCapture {
+    [(ShadeCanvas *)_panel.contentView stopRecording];
     [(ShadeCanvas *)_panel.contentView stopScroll];
     [_panel close];
     _panel = nil;
@@ -286,6 +289,7 @@ static OSStatus pressed(EventHandlerCallRef, EventRef event, void *context) {
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    [(ShadeCanvas *)_panel.contentView stopRecording];
     [_update cancel];
     [_capture cancel];
     if (_hotkey) UnregisterEventHotKey(_hotkey);

@@ -108,6 +108,7 @@ void trayMenu(HWND hwnd) {
 
 LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_DESTROY) {
+        if (editor && editor->recording()) editor->stop();
         win::updates::cancel();
         UnregisterHotKey(hwnd, hotkeyId);
         Shell_NotifyIconW(NIM_DELETE, &tray);
@@ -131,9 +132,11 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
             SetTimer(hwnd, trayDelay, 120, nullptr);
         return 0;
     case win::Editor::scrollEnd:
-        editor->finishScroll(w != 0);
+        if (editor->recording()) editor->finishRecording(w != 0);
+        else editor->finishScroll(w != 0);
         return 0;
     case WM_TIMER:
+        if (w == win::Editor::recordTimer) { editor->tickRecording(); return 0; }
         if (w == win::Editor::scrollTimer) { editor->tickScroll(); return 0; }
         if (w == win::updates::timer) {
             // A modal prompt would steal focus and cancel an active capture.
@@ -149,6 +152,7 @@ LRESULT CALLBACK messages(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         [[fallthrough]];
     case capture:
     case WM_HOTKEY:
+        if (editor->recording()) { editor->finishRecording(true); return 0; }
         if (editor->scrolling()) { editor->finishScroll(true); return 0; }
         if (!dialogOpen && !editor->active()) editor->start();
         return 0;

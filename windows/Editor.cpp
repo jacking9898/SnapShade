@@ -108,6 +108,7 @@ void Editor::start() {
 
 void Editor::stop() {
     if (inDialog) return;
+    closeRecording();
     closeScroll();
     review.reset();
     runs.clear();
@@ -146,6 +147,7 @@ void Editor::finishDetection() {
 }
 
 bool Editor::enabled(Tool action) const {
+    if (action == Tool::Record) return !review && state == State::Ready;
     if (action == Tool::Extract) return state == State::Ready;
     if (review && (action == Tool::Scroll || action == Tool::Reselect)) return false;
     if (action == Tool::Undo) return !undo.empty() || input;
@@ -330,6 +332,7 @@ void Editor::press(POINT pt) {
         }
         switch (action) {
         case Tool::Scroll: beginScroll(); break;
+        case Tool::Record: beginRecording(); break;
         case Tool::Extract: extractText(); break;
         case Tool::Pin: exportSelection(Export::Pin); break;
         case Tool::Undo: undoLast(); break;
@@ -438,6 +441,7 @@ void Editor::release(POINT pt) {
         if (!EqualRect(&box, &before)) {
             undo.push_back({editIndex, masks[editIndex]});
             masks[editIndex].area = box;
+            masks[editIndex].manual = true;
         }
         mode = Mode::Edit;
     } else if (tool != snap::Mark::Mask) {
@@ -635,6 +639,7 @@ void Editor::drawToolbar(HDC dc) const {
     if (hovered != Tool::None) {
         hint = ui::buttons[static_cast<size_t>(hovered)]();
         if (hovered == Tool::Scroll) hint = ui::scrollName();
+        if (hovered == Tool::Record) hint = ui::recordName();
         if (hovered == Tool::Extract) hint = ui::ocrHint();
         if (hovered == Tool::Pin) hint = ui::pinHint();
     }

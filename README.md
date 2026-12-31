@@ -5,27 +5,54 @@
 <h1 align="center">SnapShade</h1>
 
 <p align="center">
-  <strong>单击选窗口，拖动选区域，让小黑猫遮住敏感信息。</strong><br>
-  支持 macOS 和 Windows，全程离线识别。
+  <strong>简体中文</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-win-x64-setup.exe"><strong>Win 安装版</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SnapShade-0.1.16-win-x64.zip"><strong>Win 免安装版</strong></a>
+  <strong>截图、录屏，让小黑猫跟着敏感信息移动。</strong><br>
+  支持 macOS 和 Windows，识别模型随应用安装，离线可用。
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.16">v0.1.16</a> 长图中断可保留进度，改进账户页打码和 Mac 弹窗选区 · <a href="#检查更新">如何更新</a></sub>
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64-reduced.zip"><strong>Mac 精简版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-mac-arm64.zip">Mac 标准版</a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64-setup.exe"><strong>Windows 安装版</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SnapShade-0.1.18-win-x64.zip">Windows 免安装版</a>
 </p>
+
+<p align="center">
+  <sub><a href="https://github.com/jacking9898/SnapShade/releases/tag/v0.1.18">v0.1.18</a> &nbsp;·&nbsp; 原生分辨率 MP4 &nbsp;·&nbsp; 三档 GIF &nbsp;·&nbsp; <a href="#检查更新">检查更新</a></sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/recording-redaction.gif" width="800" alt="模拟资料卡向右下方移动，手机号上的小黑猫跟随移动。邮箱出现后，第二处遮挡自动出现。">
+  <br>
+  <sub>这段 4 秒的 GIF 由 SnapShade 0.1.18 处理模拟资料页并导出。留意第二行，邮箱出现时，小黑猫也跟着出现。</sub>
+</p>
+
+## 录制 MP4 和 GIF
+
+1. **选好范围**　按 <kbd>Option</kbd> + <kbd>A</kbd>（Mac）或 <kbd>Alt</kbd> + <kbd>A</kbd>（Windows），单击窗口或拖出选区。等识别完成，可以先拖动补遮，再点工具栏的**摄像机**。Mac 需要开启「直接截图权限」。
+2. **开始录制**　点「开始录制」，回到原应用操作。录制范围固定在屏幕上，最长 60 秒，不录声音和截图标注。点「结束」（Mac）或「完成」（Windows），也可以再按一次截图快捷键停止。取消会回到原截图。
+3. **检查并保存**　Mac 可拖动进度条检查遮挡，在预览下方选 GIF 尺寸，或直接保存 MP4。Windows 在保存对话框中选择文件类型，选 GIF 后再选择尺寸。
+
+| 想分享的内容 | 建议格式 | 输出尺寸 |
+| --- | --- | --- |
+| 代码、网页、小字较多的操作演示 | MP4 | 保留选区原始像素，奇数边补 1 像素 |
+| 聊天、文档里的循环演示 | GIF | 长边默认 **1440 px**，可选 960 或 1920 px，小选区不放大 |
+
+小黑会跟踪自动遮挡和手动补遮。每个录入的画面都会重新识别，截图中删除的自动遮挡也可能重新出现。帧率上限为每秒 10 帧，识别耗时较长时会降低帧率。
+
+> [!IMPORTANT]
+> 快速滚动、缩放和切换页面都可能漏遮。分享前请检查整段录制。Mac 的预览会缩放以适应窗口，右侧显示 MP4 实际输出尺寸。
+
+## 选窗口，还是只截一块？
 
 ![macOS 编辑器中的个人资料页。四行文字上趴着小黑猫，右侧二维码被一只坐着的猫遮住，工具栏显示自动遮挡 5 处。](docs/images/contact-editor.png)
 
 <p align="center">
   <sub>这张模拟资料页中，姓名、手机号、邮箱、地址和二维码由 macOS 版自动遮挡。</sub>
 </p>
-
-## 选窗口，还是只截一块？
 
 按 <kbd>Option</kbd> + <kbd>A</kbd>（Mac）或 <kbd>Alt</kbd> + <kbd>A</kbd>（Windows）开始截图。**单击和拖动都能直接用，无需切换模式。**
 
@@ -90,7 +117,7 @@
 
 ## 开始使用
 
-- **macOS 14 及以上（Apple Silicon）**　解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
+- **macOS 14 及以上（Apple Silicon）**　推荐精简版。两版功能相同，精简版只保留模型需要的运行库组件。解压后打开 `SnapShade.app`。按 <kbd>Option</kbd> + <kbd>A</kbd> 截图，也可以点菜单栏的小黑猫。
 - **Windows 10 / 11（x64）**　运行安装程序，或完整解压后打开 `SnapShade.exe`。按 <kbd>Alt</kbd> + <kbd>A</kbd> 截图。
 
 1. **选择范围**　单击高亮窗口或拖动框选。没有可选窗口时仍可自由框选。
@@ -100,7 +127,7 @@
 > [!IMPORTANT]
 > 小字、反光、倾斜证件和换行地址都可能漏识别。**请等识别完成并核对后再复制或保存。** 如果提前点了复制或保存，识别完成后就会自动执行。
 
-[版本说明 v0.1.16](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.16) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.16/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
+[版本说明 v0.1.18](https://github.com/jacking9898/SnapShade/releases/tag/v0.1.18) · [SHA-256 校验值](https://github.com/jacking9898/SnapShade/releases/download/v0.1.18/SHA256SUMS) · [全部版本](https://github.com/jacking9898/SnapShade/releases)
 
 Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未签名，尚未在 Windows 实机验证。系统可能提示未知发布者。
 
@@ -141,7 +168,7 @@ Mac 版使用自签名证书，未经 Apple 公证。Windows 版和安装器未�
 
 可识别手机号、邮箱、IP 地址、部分凭证、人脸和二维码等，也会结合标签和版式定位姓名、住址、出生日期和证件号码。小黑猫按框的尺寸实时绘制，极小的区域可能只显示猫头或底色。
 
-识别模型随软件安装，首次使用无需下载。只有主动截图时才会读取屏幕。普通截图只获取一次窗口位置和前后顺序。滚动截图仅在你主动开始后连续采集选区，完成、取消或中断时停止。应用在内存中处理原图，不记录截图历史，不上传图片或识别文字。模型加载失败或识别报错时会禁止导出。
+识别模型随软件安装，首次使用无需下载。普通截图只获取一次窗口位置和前后顺序。滚动截图和录制仅在你主动开始后连续采集选区，完成、取消或中断时停止。原图在内存中处理。录制时，应用将经过识别和打码的画面无损压缩到本机临时文件，保存或放弃后释放。临时文件最大 2 GiB，达到上限可能提前结束录制。漏识别的内容仍可能出现在这些画面里。应用不保留截图历史，不上传图片、视频或识别文字。识别报错的画面不会写进录制。
 
 [查看识别范围、限制和测试结果](docs/verification.md)
 

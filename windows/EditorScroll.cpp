@@ -16,10 +16,47 @@ LRESULT CALLBACK controlsProc(HWND bar, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR
 }
 }
 
-void Editor::closeScroll() {
-    KillTimer(hwnd, scrollTimer);
+void Editor::openControls(bool video) {
+    desktopCrop = selection;
+    SetLastError(ERROR_SUCCESS);
+    if (!MapWindowPoints(hwnd,nullptr,reinterpret_cast<POINT*>(&desktopCrop),2) && GetLastError())
+        throw std::runtime_error("selection");
+    RECT monitor;
+    if (!GetWindowRect(hwnd,&monitor)) throw std::runtime_error("monitor");
+    int width = std::min(px(410),int(monitor.right-monitor.left)-px(12));
+    if (width < px(218)) throw std::runtime_error("controls");
+    int x = (monitor.left+monitor.right-width)/2;
+    int y = desktopCrop.top-monitor.top > px(60) ? desktopCrop.top-px(56) : monitor.top+px(8);
+    if (video && y+px(44) > desktopCrop.top && desktopCrop.bottom+px(52) <= monitor.bottom)
+        y = desktopCrop.bottom+px(8);
+    // GetWindowDisplayAffinity can only verify layered windows under DWM.
+    controls = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED,
+        L"STATIC",L"",WS_POPUP | WS_BORDER,x,y,width,px(44),nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!controls || !SetWindowSubclass(controls,controlsProc,1,reinterpret_cast<DWORD_PTR>(hwnd)) ||
+        !SetLayeredWindowAttributes(controls,0,255,LWA_ALPHA))
+        throw std::runtime_error("controls");
+    auto child = [&](const wchar_t* cls,const wchar_t* title,int x,int width,int id) {
+        HWND item = CreateWindowExW(0,cls,title,WS_CHILD | WS_VISIBLE | (id ? BS_PUSHBUTTON : SS_CENTERIMAGE),
+            x,px(5),width,px(32),controls,reinterpret_cast<HMENU>(INT_PTR(id)),
+            GetModuleHandleW(nullptr),nullptr);
+        if (!item) throw std::runtime_error("scroll button");
+        SendMessageW(item,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+        return item;
+    };
+    progress = child(L"STATIC",video ? ui::recordLive() : ui::scrollStart(),px(10),width-px(170),0);
+    child(L"BUTTON",ui::scrollCancel(),width-px(160),px(74),IDCANCEL);
+    doneButton = child(L"BUTTON",ui::scrollDone(),width-px(83),px(74),IDOK);
+    EnableWindow(doneButton,FALSE);
+}
+
+void Editor::closeControls() {
     if (controls) DestroyWindow(controls);
     controls = progress = doneButton = nullptr;
+}
+
+void Editor::closeScroll() {
+    KillTimer(hwnd, scrollTimer);
+    closeControls();
     stripImage.reset();
 }
 
@@ -42,29 +79,7 @@ void Editor::beginScroll() {
         auto bytes = img.pixels + (size_t(crop.y)*img.width+crop.x)*4;
         if (stripImage->append(bytes,img.width*4) != snap::Join::First)
             throw std::runtime_error("scroll size");
-        desktopCrop = selection;
-        MapWindowPoints(hwnd,nullptr,reinterpret_cast<POINT*>(&desktopCrop),2);
-        RECT monitor;
-        GetWindowRect(hwnd,&monitor);
-        int x = (monitor.left+monitor.right-px(410))/2;
-        int y = desktopCrop.top-monitor.top > px(60) ? desktopCrop.top-px(56) : monitor.top+px(8);
-        controls = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED,
-            L"STATIC",L"",WS_POPUP | WS_BORDER,x,y,px(410),px(44),nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
-        if (!controls || !SetWindowSubclass(controls,controlsProc,1,reinterpret_cast<DWORD_PTR>(hwnd)) ||
-            !SetLayeredWindowAttributes(controls,0,255,LWA_ALPHA))
-            throw std::runtime_error("controls");
-        auto child = [&](const wchar_t* cls,const wchar_t* title,int x,int width,int id) {
-            HWND item = CreateWindowExW(0,cls,title,WS_CHILD | WS_VISIBLE | (id ? BS_PUSHBUTTON : SS_CENTERIMAGE),
-                px(x),px(5),px(width),px(32),controls,reinterpret_cast<HMENU>(INT_PTR(id)),
-                GetModuleHandleW(nullptr),nullptr);
-            if (!item) throw std::runtime_error("scroll button");
-            SendMessageW(item,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
-            return item;
-        };
-        progress = child(L"STATIC",ui::scrollStart(),10,240,0);
-        child(L"BUTTON",ui::scrollCancel(),250,74,IDCANCEL);
-        doneButton = child(L"BUTTON",ui::scrollDone(),327,74,IDOK);
-        EnableWindow(doneButton,FALSE);
+        openControls(false);
         if (!SetTimer(hwnd,scrollTimer,200,nullptr)) throw std::runtime_error("timer");
         ShowWindow(hwnd,SW_HIDE);
         ShowWindow(controls,SW_SHOWNOACTIVATE);

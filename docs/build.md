@@ -14,7 +14,8 @@
 ./windows/nsis-macos.sh
 ./scripts/windows-package.sh
 ./windows/installer.sh
-(cd dist && shasum -a 256 SnapShade-* > SHA256SUMS)
+version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
+(cd dist && shasum -a 256 "SnapShade-$version-"*.zip "SnapShade-$version-win-x64-setup.exe" > SHA256SUMS)
 ```
 
 ```sh
@@ -31,6 +32,14 @@
 离屏测试需要 macOS 窗口服务。`mac/tests/run.sh` 使用模拟的选屏回调检查直接截图、临时选屏、取消、异常和权限失效等流程，不触发真实桌面读取。上面的测试命令还会生成 `dist/Editor-0.1.12-window.png` 和 `dist/Editor-0.1.12-direct.png`，分别展示窗口高亮与选中后的编辑状态。
 
 把最后一条命令中的 `--preview` 和两个路径改为 `--demo "$PWD/build/sample-2x.png"` 即可在合成图上交互试用。演示模式只支持自由框选，不会读取真实窗口列表。
+
+## 录制功能
+
+Mac 版使用系统 ScreenCaptureKit 采集选区，AVFoundation 和 Core Media 编码视频。Windows 版在导出 MP4 时加载系统 Media Foundation。两端共用 C++17 的逐帧识别、遮挡跟踪和 GIF 编码，不需要额外的模型或 FFmpeg。
+
+0.1.18 将原生画面按 0.1.17 的尺寸规则生成识别副本。自动及手动遮挡映射回原生画面时向外取整。Mac 用系统 libcompression 的 LZ4 无损缓存打码帧，无法压小时保存该帧打码后的原始字节。Windows 使用 WIC PNG。录制选区最长边支持到 8192 像素，总像素数不超过 8192 × 4320。MP4 通常用 H.264，补边后超过 4096 像素长边或 4096 × 2304 总像素时尝试 HEVC。若系统不支持该编码器可改存 GIF。
+
+在 Mac 上运行 `./mac/tests/recording.sh`，可用随包模型生成合成资料页的录制样本，验证两种格式的编码、解码和移动遮挡。需要可使用系统视频编码器的本机会话，输入不来自真实桌面。脚本会打印本次运行的 `build/recording.*` 目录。
 
 ## 单独构建 Mac 精简版
 

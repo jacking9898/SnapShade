@@ -11,4 +11,4 @@ target=x86_64-w64-mingw32
     -static -municode -mwindows -Os -ffunction-sections -fdata-sections -Wall -Wextra \
     -Isrc -isystem vendor/ort/include windows/*.cpp src/*.cpp build/win/App.o \
     -s -Wl,--gc-sections -lole32 -luuid -lshell32 -lcomctl32 -lcomdlg32 -lgdi32 \
-    -lmsimg32 -lwindowscodecs -ladvapi32 -ldwmapi -lwinhttp -lbcrypt -lruntimeobject -o dist/Windows/SnapShade.exe
+    -lmsimg32 -lwindowscodecs -ladvapi32 -ldwmapi -lwinhttp -lbcrypt -lruntimeobject -lmfuuid -o dist/Windows/SnapShade.exe

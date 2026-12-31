@@ -50,3 +50,23 @@
 "scroll.cancel" = "Cancel";
 "scroll.done" = "Finish";
 "scroll.review" = "Long image · Check masks";
+
+"tool.record" = "Record MP4 or GIF";
+"record.size" = "Adjust the selection size to record";
+"record.gifSize" = "GIF max side (px)";
+"record.gifTip" = "Smaller areas keep their original size. This choice only affects GIFs.";
+"record.error" = "Couldn’t capture or mask the area. Try again.";
+"record.title" = "Record area  ·  %d × %d";
+"record.note" = "Up to 60 seconds, no audio. Masks follow content in this fixed area. Each frame is scanned again. Annotations are omitted. Check for missed details before sharing.";
+"record.start" = "Start Recording";
+"record.preparing" = "Preparing to record…";
+"record.stop" = "Stop";
+"record.finishing" = "Masking last frame…";
+"record.review" = "Drag to review the masks before saving";
+"record.partial" = "Recording interrupted. Review the captured portion.";
+"record.seek" = "Review recording";
+"record.back" = "Discard & Return";
+"record.mp4" = "Save MP4…";
+"record.gif" = "Save GIF…";
+"record.saving" = "Saving";
+"record.failed" = "Failed · Retry";
